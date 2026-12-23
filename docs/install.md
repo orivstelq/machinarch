@@ -8,9 +8,9 @@ On macOS, use a native ARM64 terminal and Python when running on Apple Silicon. 
 
 ## Source install
 
+From the local V1.0 release candidate checkout:
+
 ```sh
-git clone --branch v0.1.0 https://github.com/orivstelq/machinarch.git
-cd machinarch
 uv sync --locked
 npm --prefix workstation ci
 npm --prefix workstation run build
@@ -20,27 +20,30 @@ uv run --no-sync machinarch train synthetic --detector pca
 uv run --no-sync machinarch serve --host 127.0.0.1 --port 8765
 ```
 
-Open `http://127.0.0.1:8765/operations`. Read the credential from the private CLI-generated file and paste it into the local prompt. Select **Synthetic process**, **PCA**, **Test**, and **CPU**. Choose **Open replay**, then **Start** or **Step**. Select a faster speed for inspection if desired. Refresh clears the browser's in-memory credential. A fresh authenticated browser can reconnect to the current session.
+Open `http://127.0.0.1:8765/workstation`. Read the credential from the private CLI-generated file and paste it into the local prompt. Select **Synthetic process**, **PCA**, **Test**, and **CPU**. Choose **Open replay**, then **Start** or **Step**. Select a faster speed for inspection if desired. Refresh clears the browser's in-memory credential. A fresh authenticated browser can reconnect to the current session.
+
+The production build also serves the public overview at `/` and the recorded example at `/demo/`. These pages require no bearer credential, do not call the API, and are separately [exportable as static files](presentation.md). Direct workstation access and the private API are unchanged.
 
 ## Wheel install
 
-Download the wheel, source distribution and `SHA256SUMS` from the same GitHub prerelease. Verify both archives before installing by comparing the output of `shasum -a 256 machinarch-0.1.0-py3-none-any.whl machinarch-0.1.0.tar.gz` with the two entries in `SHA256SUMS`. On Linux, `sha256sum` produces the same hashes. On PowerShell, use `Get-FileHash -Algorithm SHA256` for each archive.
+Build the local candidate archives with `uv build --no-build-isolation` after the production frontend build above. Use both archives from the same build. The candidate has not been published.
 
 The source distribution supplies the configuration and locked runtime dependency set. The wheel supplies the application and workstation assets. The wheel workflow uses neither Node nor the original Git checkout.
 
 ```sh
-tar -xzf machinarch-0.1.0.tar.gz
-uv sync --project machinarch-0.1.0 --locked --no-dev --no-install-project
-uv pip install --python machinarch-0.1.0/.venv --no-deps machinarch-0.1.0-py3-none-any.whl
-cd machinarch-0.1.0
-release_commit=$(git ls-remote https://github.com/orivstelq/machinarch.git 'refs/tags/v0.1.0^{}' | cut -f1)
+release_commit=$(git rev-parse HEAD)
+cd dist
+tar -xzf machinarch-1.0.0.tar.gz
+uv sync --project machinarch-1.0.0 --locked --no-dev --no-install-project
+uv pip install --python machinarch-1.0.0/.venv --no-deps machinarch-1.0.0-py3-none-any.whl
+cd machinarch-1.0.0
 .venv/bin/machinarch check-config --config machinarch.toml
 .venv/bin/machinarch doctor
 .venv/bin/machinarch train synthetic --detector pca --revision "$release_commit"
 .venv/bin/machinarch serve --host 127.0.0.1 --port 8765
 ```
 
-The Git lookup is only for recording commit provenance on the synthetic run. Offline, use the full annotated tag target recorded in the release verification summary as `--revision`. In PowerShell, obtain that target with `$releaseCommit = (git ls-remote https://github.com/orivstelq/machinarch.git 'refs/tags/v0.1.0^{}').Split()[0]`. Invoke `.\.venv\Scripts\machinarch.exe` and pass `--revision $releaseCommit`.
+The commit is used only to record synthetic run provenance. If working from copied archives, use the full candidate commit as `--revision`. On Windows use `.\.venv\Scripts\machinarch.exe`.
 
 Open and authenticate to the same loopback URL as for the source workflow. Ctrl+C requests orderly shutdown and removes the active credential file. The wheel archive is substantially smaller than the installed environment, which includes PyTorch and the other runtime dependencies.
 
@@ -71,4 +74,9 @@ The optional source-local matching flag preserves the unresolved annotation assu
 
 ## Build from the source archive
 
-Extract the published source distribution in a separate directory. It contains the lockfiles, configuration, frontend sources, brand assets and OpenAPI schema. Run `uv sync --locked`, `npm --prefix workstation ci`, `npm --prefix workstation run build`, then `uv build --no-build-isolation`. The rebuilt production assets can be compared with the release wheel. Wheel-byte reproducibility is not assumed.
+The candidate source distribution includes the production frontend and can be installed with `uv sync --locked --no-dev`. To rebuild frontend assets from source, run `npm --prefix workstation ci` and `npm --prefix workstation run build`, then `uv build --no-build-isolation`. Wheel-byte reproducibility is not assumed.
+
+
+## Opening previous model artifacts
+
+The 1.0.0 loader accepts the 0.1.0 and 0.2.0 classical and neural artifact formats for the existing frozen protocols. It checks numerical dependency versions, tensor or array layout, model metadata digest, training identity and protocol identity. Keep the original run directory and manifests intact. A different numerical dependency set requires the original locked environment.

@@ -14,9 +14,16 @@ from safetensors import SafetensorError
 from safetensors.torch import load as read_tensors
 from safetensors.torch import save_file
 
-from machinarch.learning.artifacts import SHA, Commit, dependencies
+from machinarch.learning.artifacts import SHA, Commit, compatible_dependencies, dependencies
 from machinarch.neural.model import Autoencoder, NeuralModel, Normalization, select_device
-from machinarch.neural.protocol import EXPERIMENT_SHA256, Architecture, Device, Experiment, Seed
+from machinarch.neural.protocol import (
+    EXPERIMENT_SHA256,
+    Architecture,
+    Device,
+    DynamicArchitecture,
+    Experiment,
+    Seed,
+)
 from machinarch.neural.training import Prepared
 from machinarch.telemetry.acquire import (
     DatasetError,
@@ -35,7 +42,7 @@ HEADER_MAX = 8192
 
 
 class TensorSpec(Manifest):
-    dtype: Literal["F32"]
+    dtype: Literal["F32", "F64"]
     shape: Annotated[tuple[int, ...], Field(min_length=1, max_length=3)]
 
 
@@ -68,7 +75,7 @@ def _feature_hash(frozen: Experiment) -> str:
     ).hexdigest()
 
 
-def _spec(arch: Architecture) -> dict[str, TensorSpec]:
+def tensor_specs(arch: Architecture | DynamicArchitecture) -> dict[str, TensorSpec]:
     layers = (
         ("encode1.conv", arch.hidden, arch.inputs, arch.kernel),
         ("encode2.conv", arch.hidden, arch.hidden, arch.kernel),
@@ -104,7 +111,7 @@ def save(
     )
     metadata = NeuralArtifact(
         architecture=frozen.architecture,
-        tensors=_spec(frozen.architecture),
+        tensors=tensor_specs(frozen.architecture),
         feature_schema_sha256=_feature_hash(frozen),
         classical_protocol_sha256=frozen.classical_protocol_sha256,
         experiment_sha256=EXPERIMENT_SHA256,
@@ -163,18 +170,23 @@ def validate_tensors(payload: bytes, expected: dict[str, TensorSpec]) -> None:
         ):
             raise DatasetError("invalid Safetensors offsets")
         start, stop = bounds
-        if not 0 <= start < stop <= len(payload) - 8 - size or stop - start != 4 * prod(spec.shape):
+        width = 4 if spec.dtype == "F32" else 8
+        if not 0 <= start < stop <= len(payload) - 8 - size or stop - start != width * prod(
+            spec.shape
+        ):
             raise DatasetError("Safetensors byte count does not match declared tensor")
+        values = np.frombuffer(
+            payload, dtype=f"<f{width}", count=prod(spec.shape), offset=8 + size + start
+        )
+        if not np.isfinite(values).all():
+            raise DatasetError("unexpected trailing bytes or non-finite Safetensors state")
         offsets.append((start, stop))
     end = 0
     for start, stop in sorted(offsets):
         if start != end:
             raise DatasetError("overlapping or non-contiguous Safetensors tensors")
         end = stop
-    if (
-        end + 8 + size != len(payload)
-        or not np.isfinite(np.frombuffer(payload, dtype="<f4", offset=8 + size)).all()
-    ):
+    if end + 8 + size != len(payload):
         raise DatasetError("unexpected trailing bytes or non-finite Safetensors state")
 
 
@@ -195,7 +207,7 @@ def load(
     if len(blob) != expected_meta.bytes or hashlib.sha256(blob).hexdigest() != expected_meta.sha256:
         raise DatasetError("neural metadata integrity mismatch")
     metadata = NeuralArtifact.model_validate_json(blob)
-    expected = _spec(frozen.architecture)
+    expected = tensor_specs(frozen.architecture)
     if (
         metadata.experiment_sha256 != EXPERIMENT_SHA256
         or metadata.classical_protocol_sha256 != frozen.classical_protocol_sha256
@@ -208,7 +220,7 @@ def load(
         or metadata.seed != seed
         or metadata.device != device
         or metadata.commit_sha != commit
-        or metadata.dependencies != neural_dependencies()
+        or not compatible_dependencies(metadata.dependencies, neural_dependencies())
         or not metadata.supported_regimes
         or not metadata.supported_regimes.keys() <= {"loaded", "off_or_offloaded"}
         or not all(

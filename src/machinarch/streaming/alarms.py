@@ -22,8 +22,15 @@ class Alarm:
 
 
 class IncidentMachine:
-    def __init__(self, threshold: float | None, policy: AlarmPolicy, gap_seconds: int) -> None:
+    def __init__(
+        self,
+        threshold: float | None,
+        policy: AlarmPolicy,
+        gap_seconds: int,
+        units_per_second: int = 1,
+    ) -> None:
         self.threshold, self.policy, self.gap_seconds = threshold, policy, gap_seconds
+        self.units_per_second = units_per_second
         self.segment = self.count = self.high = 0
         self.first_high = 0
         self.last_clock: int | None = None
@@ -69,7 +76,7 @@ class IncidentMachine:
         if (
             self.pending is not None
             and self.pending.state == "closing"
-            and clock - self.pending.end > self.policy.merge_seconds
+            and clock - self.pending.end > self.policy.merge_seconds * self.units_per_second
         ):
             updates.extend(self.finish())
 
@@ -79,7 +86,7 @@ class IncidentMachine:
             if self.pending is not None and self.pending.state == "confirmed":
                 self.pending = replace(self.pending, state="closing")
                 updates.append(self.pending)
-                if clock - self.pending.end > self.policy.merge_seconds:
+                if clock - self.pending.end > self.policy.merge_seconds * self.units_per_second:
                     updates.extend(self.finish())
         elif self.pending is not None and self.pending.state == "confirmed":
             self.pending = replace(self.pending, end=clock, last_row=row)
@@ -94,7 +101,7 @@ class IncidentMachine:
         if (
             not self.low_handled
             and self.high >= self.policy.persistence
-            and clock - self.first_high >= self.policy.minimum_seconds
+            and clock - self.first_high >= self.policy.minimum_seconds * self.units_per_second
         ):
             self.low_handled = True
             if self.pending is not None:
@@ -102,7 +109,7 @@ class IncidentMachine:
                 updates.append(self.pending)
             elif (
                 self.previous_end is None
-                or clock - self.previous_end >= self.policy.cooldown_seconds
+                or clock - self.previous_end >= self.policy.cooldown_seconds * self.units_per_second
             ):
                 self.count += 1
                 self.pending = Alarm(self.count, "confirmed", clock, clock, self.segment, row, row)

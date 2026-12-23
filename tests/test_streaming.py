@@ -1,8 +1,10 @@
 """Streaming correctness, reliability and artifact boundaries."""
 
 import asyncio
+import json
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
+from itertools import islice
 from pathlib import Path
 
 import numpy as np
@@ -20,14 +22,17 @@ from machinarch.learning.protocol import PROTOCOL_SHA256, AlarmPolicy, frozen_pr
 from machinarch.neural.model import Autoencoder, NeuralModel, Normalization, execution
 from machinarch.neural.protocol import experiment
 from machinarch.streaming.alarms import IncidentMachine
+from machinarch.streaming.contract import QualityWindowReport
 from machinarch.streaming.controller import Journal, OpenSession, Service, ServiceError
 from machinarch.streaming.drift import MINIMUM, Drift, _bins, psi, reference
 from machinarch.streaming.engine import Cursor, delay, fault_observations, score_rows
 from machinarch.streaming.evidence import export, verify
+from machinarch.streaming.live import INPUTS, Monitor, MonitorRequest
 from machinarch.streaming.parity import CLASSICAL_ATOL, CLASSICAL_RTOL, NEURAL_ATOL, NEURAL_RTOL
 from machinarch.streaming.registry import Loaded, Registry
 from machinarch.telemetry.acquire import DatasetError, FileDigest
-from machinarch.telemetry.metropt import Quality
+from machinarch.telemetry.intake import Batch, DeviceProfile, Flush, Intake, Sample, Signal
+from machinarch.telemetry.metropt import CHANNELS, Quality
 from machinarch.telemetry.synthetic import Fault, Scenario
 
 GOOD_DIGEST = FileDigest(bytes=1, sha256="0" * 64)
@@ -51,7 +56,9 @@ def case(folder: Path, model: Model | NeuralModel) -> Loaded:
         10,
         policy(),
         PROTOCOL_SHA256,
-        {"metadata": GOOD_DIGEST},
+        {"metadata": GOOD_DIGEST, "weights": GOOD_DIGEST}
+        if model.kind == DetectorId.TCN
+        else {"model.json": GOOD_DIGEST},
         GOOD_DIGEST,
         "0" * 64,
         "1" * 40,
@@ -275,6 +282,80 @@ def test_inference_failure_is_not_a_score(loaded: Loaded, monkeypatch: pytest.Mo
         cursor.close()
 
 
+@pytest.mark.parametrize("detector", [DetectorId.PCA, DetectorId.TCN])
+def test_live_scores_recover_from_finalized_log(
+    detector: DetectorId,
+    model_states: dict[DetectorId, Loaded],
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    loaded = model_states[detector]
+    registry = Registry(tmp_path / "data", tmp_path / "runs", tmp_path / "work")
+    monkeypatch.setattr(Registry, "load", lambda *_: loaded)
+    store = Intake(registry.work_root)
+    profile = DeviceProfile(
+        id="compressor",
+        source="synthetic",
+        cadence_ms=10_000,
+        lateness_ms=15_000,
+        signals={channel.name: Signal(unit=channel.unit) for channel in CHANNELS[:9]},
+    )
+    store.register(profile)
+    first = loaded.data.protocol.embargo_seconds // loaded.cadence
+    samples = [
+        Sample(
+            event_id=str(row.source_row),
+            event_ms=row.clock * 1000,
+            values=dict(zip(INPUTS, (*row.analog, row.comp, row.outlet), strict=True)),
+        )
+        for row in islice(loaded.data.partition("test"), first, first + 140)
+    ]
+    samples.append(
+        Sample(
+            event_id="dropout",
+            event_ms=samples[-1].event_ms + 10_000,
+            values={"comp": 3.0},
+        )
+    )
+    with execution("cpu", 1):
+        live = Monitor(registry)
+        live.attach(MonitorRequest(device=profile.id, dataset="synthetic", detector=detector))
+        for group in range(0, len(samples), 8):
+            batch = Batch(items=samples[group : group + 8][::-1])
+            receipt = store.append(profile.id, batch)
+            assert store.append(profile.id, batch).accepted == 0
+            live.tick()
+        assert live.status is not None and live.status.position < len(samples)
+        store.flush(profile.id, Flush(expected_revision=receipt.revision))
+        live.tick()
+        assert live.status is not None and live.status.position == len(samples)
+        assert live.status.incidents[-1].state == "finalized"
+        assert live.status.items[-1].reason == "invalid_measurement"
+        assert live.status.items[-1].score is None
+
+        restored = Monitor(registry)
+        assert restored.tick()
+        assert restored.status is not None and restored.status.status == "catching_up"
+        assert not restored.tick()
+        assert restored.status == live.status
+
+        cursor = Cursor(loaded, batch_rows=1)
+        try:
+            for _ in range(first + 140):
+                frame = cursor.advance()
+                assert frame is not None
+                position = frame.index - first
+                if position >= live.status.items[0].position:
+                    projection = live.status.items[position - live.status.items[0].position]
+                    assert projection.score == frame.scored.score
+                    assert projection.reason == frame.scored.reason
+                    assert projection.regime == frame.scored.feature.regime
+        finally:
+            cursor.close()
+        restored.detach()
+        assert not Monitor(registry).tick() and store.monitor_binding() is None
+
+
 def test_delay_and_delivery_clock() -> None:
     assert delay(10, "1x", False, "preserve") == 10
     assert delay(10, "10x", False, "preserve") == 1
@@ -354,6 +435,10 @@ def test_seek_step_restart_isolation_and_evidence(loaded: Loaded, tmp_path: Path
                 await session.seek(180)
                 await session.control("step")
                 first = session.last_frame
+                first_quality = QualityWindowReport.model_validate(
+                    session.snapshot()["quality_window"]
+                )
+                assert first_quality.observed_rows == 181
                 assert first is not None and first["position"] == 181
                 assert other.playback.cursor.position == 0
                 session.rate = -float("inf")
@@ -366,6 +451,10 @@ def test_seek_step_restart_isolation_and_evidence(loaded: Loaded, tmp_path: Path
                 )
                 assert session.sequence == 2
                 assert session.playback.cursor.position == 181
+                assert (
+                    QualityWindowReport.model_validate(session.snapshot()["quality_window"])
+                    == first_quality
+                )
                 assert session.generation == 3
                 alarm = next(iter(session.playback.incidents.values()))
                 result = export(tmp_path, session, alarm, session.generation, 181)
@@ -377,6 +466,12 @@ def test_seek_step_restart_isolation_and_evidence(loaded: Loaded, tmp_path: Path
                 session.rate = -float("inf")
                 await session.control("restart")
                 assert session.playback.cursor.position == 0
+                assert (
+                    QualityWindowReport.model_validate(
+                        session.snapshot()["quality_window"]
+                    ).observed_rows
+                    == 0
+                )
                 assert not session.playback.incidents
                 await session.control("start")
                 await asyncio.sleep(0.04)
@@ -390,6 +485,50 @@ def test_seek_step_restart_isolation_and_evidence(loaded: Loaded, tmp_path: Path
             finally:
                 await session.close()
                 await other.close()
+
+    asyncio.run(run())
+
+
+def test_diagnostic_events_use_exact_prefixes_in_unpaced_batches(
+    loaded: Loaded, tmp_path: Path
+) -> None:
+    from threading import Event
+
+    from machinarch.streaming.controller import MAX_EVENT_BYTES, Session
+
+    async def run() -> None:
+        with ThreadPoolExecutor(max_workers=1) as worker:
+            session = Session(
+                loaded, OpenSession("synthetic"), reference(loaded, tmp_path), worker, Event()
+            )
+            try:
+                # Deliberately straddle a publication boundary. A later row in
+                # the same worker batch must never leak into the earlier event.
+                await session.advance(7)
+                await session.advance(32)
+                records = [
+                    entry.message
+                    for entry in session.journal.events
+                    if b"event: drift\n" in entry.message
+                ]
+                assert len(records) == 2
+                for position, message in zip((1, 32), records, strict=True):
+                    assert len(message) < MAX_EVENT_BYTES
+                    data = json.loads(message.split(b"data: ", 1)[1])["data"]
+                    quality = QualityWindowReport.model_validate(data["quality_window"])
+                    assert data["generation"] == session.generation
+                    assert (
+                        data["position"]
+                        == quality.last_position
+                        == quality.observed_rows
+                        == position
+                    )
+                    assert data["available"] is True
+                    for series in data["by_regime"].values():
+                        assert series["score"]["observed_rows_in_window"] == position
+                assert session.playback.cursor.position == 39
+            finally:
+                await session.close()
 
     asyncio.run(run())
 
@@ -815,6 +954,8 @@ def test_seek_matches_partition_replay(
                     expected = s.fresh()
                     for _ in range(target):
                         assert expected.advance() is not None
+                    assert actual.quality_window.summary() == expected.quality_window.summary()
+                    assert actual.drift.summary() == expected.drift.summary()
                     # Cross a block and a valve transition after restoring the next observation.
                     for _ in range(160):
                         assert vars(actual.cursor.alarm) == vars(expected.cursor.alarm)
@@ -826,6 +967,8 @@ def test_seek_matches_partition_replay(
                         assert left.incidents == right.incidents
                     assert actual.drift.recent == expected.drift.recent
                     assert actual.drift.counts == expected.drift.counts
+                    assert actual.drift.summary() == expected.drift.summary()
+                    assert actual.quality_window.summary() == expected.quality_window.summary()
                     assert actual.cursor.scored == expected.cursor.scored
                     assert actual.cursor.unscorable == expected.cursor.unscorable
                     expected.cursor.close()

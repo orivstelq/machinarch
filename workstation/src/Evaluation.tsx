@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { dict, detectorName, displayName, clockText, number, short } from './format';
-import { Details, Empty, PageTitle, Panel, Table, Values, useReport } from './ui';
+import { Details, Empty, Panel, Table, Values, useReport } from './ui';
 import type { RunMetadata } from './api';
 
 const CASES = [
@@ -40,10 +40,10 @@ export default function Evaluation() {
   const unavailable = real ? 'Authoritative labels are unavailable for MetroPT-3.' : 'This metric is unavailable in the verified saved report.';
   const reason = real ? 'The source clock and interval endpoints are unresolved.' : 'VUS-PR is evaluated only on the frozen contiguous slice.';
 
-  return <main id="main">
-    <PageTitle title="Evaluation" detail="Verified saved comparisons under frozen validation thresholds">
+  return <>
+    <div className="toolbar"><h2>Accepted frozen comparisons</h2>
       <span className="tag">{real ? 'Industrial benchmark' : 'Synthetic process'}</span>
-    </PageTitle>
+    </div>
     <div className="tabs" aria-label="Benchmark">
       {CASES.map((item, index) => <button key={item.id} aria-pressed={index === tab} onClick={() => { setTab(index); setDetector(null); }}>{item.name}</button>)}
     </div>
@@ -112,5 +112,5 @@ export default function Evaluation() {
         <li>The fresh synthetic holdout uses a separate generator seed. It does not change the original industrial or synthetic benchmark.</li>
       </ul>
     </Panel>
-  </main>;
+  </>;
 }

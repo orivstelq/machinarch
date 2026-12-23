@@ -28,6 +28,7 @@ class Timeline:
     scores: Vector
     cadence: int
     gap_seconds: int
+    units_per_second: int = 1
 
     def segments(self) -> Clocks:
         elapsed = np.diff(self.clocks, prepend=self.clocks[0] if len(self.clocks) else 0)
@@ -44,7 +45,7 @@ class Timeline:
         valid = np.isfinite(self.scores)
         continuous[1:] &= valid[:-1]
         seconds = np.where(continuous, np.minimum(elapsed, self.cadence), self.cadence)
-        return float(seconds[valid].sum() / 86_400)
+        return float(seconds[valid].sum() / (86_400 * self.units_per_second))
 
 
 def _runs(mask: NDArray[np.bool_], segments: Clocks) -> tuple[Clocks, Clocks]:
@@ -62,13 +63,15 @@ def incidents(timeline: Timeline, threshold: float | None, policy: AlarmPolicy) 
     segments = timeline.segments()
     first, last = _runs(scores > threshold, segments)
     sustained = ((last - first + 1) >= policy.persistence) & (
-        (clocks[last] - clocks[first]) >= policy.minimum_seconds
+        (clocks[last] - clocks[first]) >= policy.minimum_seconds * timeline.units_per_second
     )
     first = first[sustained]
     if not len(first):
         return []
     # The start is the first actual confirmation, never the first candidate reading.
-    timed = np.searchsorted(clocks, clocks[first] + policy.minimum_seconds)
+    timed = np.searchsorted(
+        clocks, clocks[first] + policy.minimum_seconds * timeline.units_per_second
+    )
     confirmed = np.maximum(first + policy.persistence - 1, timed)
     _, low_end = _runs(scores >= threshold * policy.hysteresis_ratio, segments)
     kept: list[Incident] = []
@@ -81,10 +84,10 @@ def incidents(timeline: Timeline, threshold: float | None, policy: AlarmPolicy) 
         current = Incident(int(clocks[index]), int(clocks[end]), int(segments[index]))
         if kept and current.segment == kept[-1].segment:
             previous = kept[-1]
-            if current.start - previous.end <= policy.merge_seconds:
+            if current.start - previous.end <= policy.merge_seconds * timeline.units_per_second:
                 kept[-1] = Incident(previous.start, current.end, current.segment)
                 continue
-            if current.start - previous.end < policy.cooldown_seconds:
+            if current.start - previous.end < policy.cooldown_seconds * timeline.units_per_second:
                 continue
         kept.append(current)
     return kept
@@ -93,15 +96,21 @@ def incidents(timeline: Timeline, threshold: float | None, policy: AlarmPolicy) 
 def calibrate(
     timeline: Timeline, policy: AlarmPolicy, quantiles: tuple[float, ...]
 ) -> dict[str, JsonValue]:
-    observed = timeline.exposure()
-    valid = timeline.scores[np.isfinite(timeline.scores)]
+    return calibrate_traces((timeline,), policy, quantiles)
+
+
+def calibrate_traces(
+    timelines: tuple[Timeline, ...], policy: AlarmPolicy, quantiles: tuple[float, ...]
+) -> dict[str, JsonValue]:
+    observed = sum(timeline.exposure() for timeline in timelines)
     measured: list[JsonValue] = []
     selected = None
     chosen_count = 0
     if observed > 0:
+        valid = np.concatenate([item.scores[np.isfinite(item.scores)] for item in timelines])
         for threshold in np.unique(np.quantile(valid, quantiles)):
             value = float(threshold)
-            count = len(incidents(timeline, value, policy))
+            count = sum(len(incidents(timeline, value, policy)) for timeline in timelines)
             rate = count / observed
             measured.append(
                 {"threshold": value, "incidents": count, "incidents_per_observed_day": rate}

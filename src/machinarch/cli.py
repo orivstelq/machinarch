@@ -9,6 +9,7 @@ from typing import Annotated
 import typer
 
 from machinarch.config import DEFAULT_CONFIG, ConfigError, load_config
+from machinarch.equipment_cli import equipment_app
 from machinarch.m1_cli import dataset_app, replay, synthetic_app
 from machinarch.m2_cli import (
     benchmark_run,
@@ -27,6 +28,7 @@ app = typer.Typer(
 )
 
 app.add_typer(dataset_app, name="dataset")
+app.add_typer(equipment_app, name="equipment")
 app.add_typer(synthetic_app, name="synthetic")
 app.command()(replay)
 app.add_typer(protocol_app, name="protocol")

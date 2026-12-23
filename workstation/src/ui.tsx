@@ -42,22 +42,22 @@ export function Details({ data, depth = 0 }: { data: unknown; depth?: number }) 
 }
 
 export type Load<T> = { value: T | null; loading: boolean; error: string | null };
-export function useReport<T>(path: string | null, query?: Record<string, string | number | boolean>): Load<T> {
+export function useReport<T>(path: string | null, query?: Record<string, string | number | boolean>, timeout?: number): Load<T> {
   const queryKey = JSON.stringify(query ?? {});
-  const [result, update] = useState<Load<T>>({ value: null, loading: Boolean(path), error: null });
+  const key = JSON.stringify([path, queryKey]);
+  const [result, update] = useState<{ key: string; load: Load<T> } | null>(null);
   useEffect(() => {
-    if (!path) { update({ value: null, loading: false, error: null }); return; }
+    if (!path) return;
     const request = new AbortController();
-    update({ value: null, loading: true, error: null });
-    void workbench.api.read<T>(path, JSON.parse(queryKey) as Record<string, string>, request.signal).then(value => {
-      if (!request.signal.aborted) update({ value, loading: false, error: null });
+    void workbench.api.read<T>(path, JSON.parse(queryKey) as Record<string, string>, request.signal, timeout).then(value => {
+      if (!request.signal.aborted) update({ key, load: { value, loading: false, error: null } });
     }).catch((error: unknown) => {
       if (!request.signal.aborted) {
         workbench.report(error);
-        update({ value: null, loading: false, error: 'The saved local response could not be loaded.' });
+        update({ key, load: { value: null, loading: false, error: 'The saved local response could not be loaded.' } });
       }
     });
     return () => request.abort();
-  }, [path, queryKey]);
-  return result;
+  }, [key, path, queryKey, timeout]);
+  return result?.key === key ? result.load : { value: null, loading: Boolean(path), error: null };
 }

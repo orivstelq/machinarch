@@ -66,6 +66,14 @@ An analog flatline bit is set from the configured number of consecutive identica
 
 Ingest processes at most the smallest of `max_batch_rows`, 16,384, and 32 rows per configured memory MiB in a batch. It uses one Polars worker by default and rejects an already configured pool larger than `max_workers`. DuckDB applies `max_workers`, `max_memory_mib`, and a 512 MiB spill limit. Raw CSV ingestion caps lines at 4 KiB and rows at two million. Each Parquet phase uses at most 2,048 parts and 512 MiB, with a 64 MiB cap per part. Lower batch settings can exhaust the part count before a full import. There is no hard guarantee on total process RSS. The report measures process high-water RSS where the operating system exposes it.
 
+## V1 local equipment dataset contract
+
+The `dataset import` CLI publishes under `data/local/<dataset-id>/` or the corresponding local registry root. Profile schema 1 and local dataset schema 1 are independent of the frozen MetroPT-3 format. The dataset includes the exact input bytes, a strict manifest with provenance and the full profile, and wide Parquet parts verified before atomic publication. [Equipment profiles and CLI workflow](docs/equipment.md)
+
+Rows use a signed microsecond clock coordinate and a one-based acquisition ordinal. The logical digest uses the same canonical JSON row serialization as M1, with this column order: ordinal, clock coordinate, source timestamp, source-clock regression flag, signal values in profile order, matching quality codes, duplicate flag, conflicting duplicate flag, observed gap duration in microseconds (zero without a gap), flatline mask in profile order, and regime. A duplicate is compared with the first observation at that clock. Flagged gaps and clock regressions reset flatline and regime continuity. Invalid values remain null, and unsupported or ambiguous regime rules produce `unknown`. The profile defines cadence before import; whole-file statistics do not infer a scoring cadence.
+
+`dataset verify-local` checks the recorded copy, Parquet file integrity, ordered schema and row bounds, and the logical digest. `dataset query-local` returns at most 1,000 observations in a half-open interval of at most 31 days. Artifact identities describe local integrity; they do not establish external publisher identity.
+
 ## M2 model and run contract
 
 The packaged protocol JSON is checked against its frozen hash at startup. M2 accepts the verified, source-local MetroPT-3 artifact or the separate seeded process simulation. Each training, validation and test partition receives clean feature state, and validation and test exclude the frozen embargo. The training-only cadence, bounded causal feature schema and assessment rules are specified in [the evaluation protocol](docs/evaluation.md).
@@ -86,9 +94,15 @@ Training caps each regime at 4,000 fit and 1,500 monitor windows, uses one numer
 
 A replay session loads one validated run and reuses its causal feature engine, model, training cadence, partition bounds, embargo and validation threshold. CPU is the default. Playback pacing changes delivery timing. All score and incident logic uses the source clock. An unavailable score is null and has an explicit reason.
 
-The loopback API uses a per-process local credential, exact listening authority, same-origin validation and an explicit control header. The versioned SSE protocol uses one bounded recent-event journal. A client outside that history receives a resynchronization requirement. Seek reconstructs the partition prefix before replacing session state. Stop and end of stream finalize provisional incidents at the observed boundary.
+The loopback API uses a per-process local credential, exact listening authority, same-origin validation and an explicit control header. The versioned SSE protocol uses one bounded recent-event journal. A client outside that history receives a resynchronization requirement. Seek reconstructs the partition prefix from a compatible session checkpoint or the partition start before replacing session state. Stop and end of replay finalize provisional incidents at the observed boundary.
 
 Advisory drift profiles are derived from the original training partition and published separately from saved model artifacts. Incident evidence is a bounded, locally published bundle with a strict inventory and SHA-256 manifest. [Full streaming and evidence contract](docs/streaming.md)
+
+The optional [local collector monitor](docs/intake.md#score-a-live-collector) consumes only finalized event-time observations. A compatible device and frozen detector use the same causal feature, inference and incident logic as replay. The binding and source log are durable; the service restores derived monitoring state by processing that log in order. Collector validity remains distinct from the score, and unobserved time does not supply observations to the detector.
+
+## V1 equipment scoring contract
+
+`equipment fit` records explicit chronological fit, internal monitor, validation and test boundaries against a normalized local dataset. Scoring windows use only ordered, valid observations. Thresholds are frozen from validation. `equipment score` opens the strict JSON and bounded numeric Safetensors bundle only for an identical equipment profile, then emits score availability, per-input validity and alarm records for a bounded range. The dynamic-channel TCN also reports signed endpoint residuals and can abstain outside the fit-only regime distribution. Equipment artifacts and benchmark reports are separate from the accepted M2/M3 model contracts. [Protocol and measured results](docs/equipment-validation.md)
 
 ## M5 workstation contract
 
@@ -96,6 +110,6 @@ The optional production frontend is served by the existing loopback process. Exa
 
 Verified runs, model identities and frozen benchmark reports are read-only from the workstation. Local evidence export uses the established incident limits and publication format. [Workstation contract](docs/workstation.md)
 
-## v0.1.0 target
+## V1 engineering reports
 
-The [roadmap](docs/roadmap.md) sequences the remaining work. Evaluation claims require the protocol in [docs/evaluation.md](docs/evaluation.md), documented dataset provenance, and reproducible detector artifacts.
+An authenticated read can project a verified version-1 or version-2 evidence bundle and its bound local review into printable HTML. The report has no external assets or scripts. It identifies the evidence manifest and review revision and labels detector confirmation separately from annotated fault onset. Verification applies to the original bundle, not its derived report.

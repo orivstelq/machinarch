@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" fill="none">
+  <title>Machinarch Emblem</title>
+  <!-- Monolithic structural M-arch on 64x64 grid, 8-unit stroke -->
+  <path d="M10 54V10H18L32 29L46 10H54V54H46V23.5L32 42.5L18 23.5V54H10Z" fill="#1F2933"/>
+  <!-- Calibrated datum line + precision cursor node -->
+  <rect x="22" y="48" width="20" height="3" fill="#2B5B84"/>
+  <rect x="30.5" y="45" width="3" height="9" fill="#2B5B84"/>
+</svg>

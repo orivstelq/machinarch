@@ -265,4 +265,14 @@ def verify(bundle: Path) -> None:
 
     with operation():
         value = verify_bundle(bundle)
-        typer.echo(json.dumps({"id": value.id, "rows": value.rows, "verified": True}))
+        typer.echo(
+            json.dumps(
+                {
+                    "id": value.id,
+                    "rows": value.rows,
+                    "verified": True,
+                    "version": value.version,
+                    "checks": "replay_interval" if value.version == 2 else "historical_v1",
+                }
+            )
+        )

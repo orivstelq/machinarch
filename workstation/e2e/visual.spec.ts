@@ -1,162 +1,251 @@
-import { mkdir, readFile, readdir, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, readdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { expect, test } from '@playwright/test';
-import type { APIRequestContext, Page } from '@playwright/test';
+import { chromium, expect, test } from '@playwright/test';
+import type { Page } from '@playwright/test';
 
-const visualDir = process.env.M5_VISUAL_DIR!;
-const routes = ['operations', 'telemetry', 'incidents', 'evaluation', 'experiments'];
+const output = process.env.M5_VISUAL_DIR!;
+type Mode = 'Workstation' | 'Cases' | 'Validation' | 'Registry';
+test.use({ actionTimeout: 10_000 });
 
-async function authorization() {
-  const folder = join(process.env.M5_E2E_DIRECTORY!, 'credentials');
-  const [entry] = await readdir(folder);
-  if (!entry) throw new Error('Missing local verification credential');
-  const token = (await readFile(join(folder, entry, 'credential'), 'ascii')).trim();
+async function authorize() {
+  const root = join(process.env.M5_E2E_DIRECTORY!, 'credentials');
+  const [session] = await readdir(root);
+  const token = (await readFile(join(root, session!, 'credential'), 'ascii')).trim();
   return { token, headers: { Authorization: 'Bearer ' + token, 'X-Machinarch-Intent': 'control' } };
 }
 
-async function open(page: Page) {
-  const { token } = await authorization();
-  await page.goto('/operations');
+async function connect(page: Page, token: string) {
+  await page.goto('/workstation');
   await page.getByLabel('Local bearer credential').fill(token);
   await page.getByRole('button', { name: 'Connect', exact: true }).click();
-  await expect(page.getByRole('heading', { level: 1, name: 'Operations' })).toBeVisible();
-  const options = page.getByRole('combobox', { name: 'Saved detector', exact: true }).locator('option');
-  await expect(options.first()).not.toHaveText('No saved detector');
-  for (const name of ['Robust MAD', 'EWMA', 'PCA', 'Isolation Forest', 'TCN autoencoder']) {
-    await expect(options.filter({ hasText: new RegExp('^' + name) }).first()).toBeAttached();
-  }
+  await expect(page.getByRole('heading', { level: 1, name: 'Workstation' })).toBeVisible();
 }
 
-async function session(request: APIRequestContext) {
-  const { headers } = await authorization();
-  const index = await request.get('/api/v1/replay/sessions', { headers });
-  const current = (await index.json()).session;
-  if (!current) throw new Error('Verification session was not opened');
-  return {
-    headers,
-    path: '/api/v1/replay/sessions/' + current.id,
-    current: async () => (await (await request.get('/api/v1/replay/sessions/' + current.id, { headers })).json()),
-  };
+async function layout(page: Page, width: number, height: number) {
+  await page.setViewportSize({ width, height });
+  await page.evaluate(() => document.fonts.ready.then(() => undefined));
+  await expect.poll(() => page.evaluate(() =>
+    document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
 }
 
-test.afterEach(async ({ request }) => {
-  const { headers } = await authorization();
-  const index = await request.get('/api/v1/replay/sessions', { headers });
-  const current = (await index.json()).session;
-  if (current) await request.delete('/api/v1/replay/sessions/' + current.id, { headers });
-});
-
-test('captures five workstation pages with accepted real evidence', async ({ page, request }) => {
-  test.setTimeout(130_000);
-  await mkdir(visualDir, { recursive: true });
+test('Chrome engineering workflows and both theme captures', async ({ page, request }) => {
+  test.setTimeout(240_000);
+  await mkdir(output, { recursive: true });
   const violations: string[] = [];
   const external: string[] = [];
-  page.on('pageerror', error => violations.push(error.message));
-  page.on('console', message => {
-    if (message.type() === 'error' && /Content Security Policy/.test(message.text())) violations.push(message.text());
-  });
-  page.on('request', entry => { if (/^https?:/.test(entry.url()) && !entry.url().startsWith('http://127.0.0.1:')) external.push(entry.url()); });
-  await open(page);
+  page.on('pageerror', e => violations.push(e.message));
+  page.on('console', event => { if (/Content Security Policy/.test(event.text())) violations.push(event.text()); });
+  page.on('request', event => { if (/^https?:/.test(event.url()) && !event.url().startsWith('http://127.0.0.1:')) external.push(event.url()); });
+  const { token, headers } = await authorize();
+  await connect(page, token);
+  await page.getByRole('combobox', { name: 'Dataset', exact: true }).selectOption('synthetic');
+  await expect(page.getByText(/Validation default: PCA/)).toBeVisible();
+  const model = page.getByRole('combobox', { name: 'Saved detector', exact: true });
+  const tcn = model.locator('option').filter({ hasText: /^TCN autoencoder.*1749/ }).first();
+  await expect(tcn).toBeAttached();
+  await model.selectOption({ value: (await tcn.getAttribute('value'))! });
   await page.getByRole('combobox', { name: 'Gap delivery', exact: true }).selectOption('compress');
   await page.getByRole('button', { name: 'Open replay' }).click();
-  await expect(page.getByRole('button', { name: 'Step', exact: true })).toBeEnabled({ timeout: 35_000 });
-  await page.getByLabel('Replay position').fill('5170');
-  await page.getByRole('button', { name: 'Seek', exact: true }).click();
-  await expect(page.getByText('Position 5,170 · generation 2')).toBeVisible({ timeout: 35_000 });
-  await page.getByRole('button', { name: 'Resume' }).click();
-  const active = await session(request);
-  await expect.poll(async () => (await active.current()).position, { timeout: 25_000 }).toBeGreaterThan(5230);
-  await page.getByRole('button', { name: 'Pause', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Step', exact: true })).toBeEnabled();
-  await page.locator('canvas').first().waitFor();
+  await page.getByLabel('Replay position').fill('570');
+  await page.getByRole('button', { name: 'Seek', exact: true }).click();
+  await expect(page.getByText('Position 570 · generation 2')).toBeVisible();
+  const backend = (await (await request.get('/api/v1/replay/sessions', { headers })).json()).session;
+  const path = '/api/v1/replay/sessions/' + backend.id;
+  const current = async () => (await (await request.get(path, { headers })).json());
+  await page.locator('body').click({ position: { x: 1, y: 56 } });
+  await page.keyboard.press('Space');
+  await expect.poll(async () => (await current()).position, { timeout: 25_000 }).toBeGreaterThan(665);
+  await page.getByRole('button', { name: 'Pause', exact: true }).click();
+  await page.locator('canvas').first().click({ position: { x: 218, y: 48 } });
+  await expect(page.getByRole('button', { name: 'Unlock cursor' })).toBeVisible();
+  const divider = page.getByRole('separator', { name: 'Resize inspector' });
+  await divider.focus();
+  await page.keyboard.press('ArrowLeft');
+  await expect(divider).toHaveAttribute('aria-valuenow', '304');
+  await page.keyboard.press('Control+k');
+  await expect(page.getByRole('dialog')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('dialog')).not.toBeVisible();
+  await page.getByRole('button', { name: 'Quality', exact: true }).click();
+  await expect(page.getByRole('table', { name: 'Quality at cursor' })).toBeVisible();
+  await page.getByRole('button', { name: 'Attribution', exact: true }).click();
+  await expect(page.locator('meter').first()).toBeVisible();
+  await page.getByRole('button', { name: 'Drift', exact: true }).click();
+  await expect(page.getByRole('table', { name: 'Train-referenced PSI' })).toBeVisible();
+  await page.getByRole('button', { name: 'Model', exact: true }).click();
+  await expect(page.getByRole('link', { name: 'Open model provenance' })).toBeVisible();
+  await page.getByRole('button', { name: /XY correlation/ }).click();
+  await expect(page.getByRole('img', { name: /scatter/ })).toBeVisible();
+  await page.getByRole('combobox', { name: 'Y axis' }).selectOption('motor_current');
+  await page.getByRole('button', { name: /XY correlation/ }).click();
+  await page.getByRole('button', { name: 'Quality', exact: true }).click();
 
-  const layouts: { route: string; width: number; scrollWidth: number }[] = [];
-  async function capture(route: string) {
-    for (const width of [1440, 1280, 820]) {
-      await page.setViewportSize({ width, height: 1050 });
-      await page.evaluate(() => document.fonts.ready.then(() => undefined));
-      await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
-      layouts.push({ route, width, scrollWidth: await page.evaluate(() => document.documentElement.scrollWidth) });
-      await page.screenshot({ path: join(visualDir, route + '-' + width + '.png'), fullPage: true, animations: 'disabled' });
+  const captured: string[] = [];
+  async function screenshot(mode: Mode) {
+    await expect(page.getByRole('heading', { level: 1, name: mode, exact: true })).toBeVisible();
+    for (const theme of ['alabaster', 'control-room']) {
+      const currentTheme = await page.locator('html').getAttribute('data-theme');
+      if (currentTheme !== theme) await page.getByRole('button', { name: 'Switch theme' }).click();
+      await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
+      await layout(page, 1280, 800);
+      await layout(page, 1440, 900);
+      // Capture the entire layout without the headed browser cropping its scrollbar gutter.
+      const height = await page.evaluate(() => document.documentElement.scrollHeight);
+      if (height > 900) await layout(page, 1440, height + 1);
+      if (mode === 'Workstation' || mode === 'Cases') {
+        const pixel = () => page.locator('canvas').first().evaluate(canvas =>
+          Array.from((canvas as HTMLCanvasElement).getContext('2d')!.getImageData(0, 0, 1, 1).data));
+        await expect.poll(pixel).toEqual(theme === 'alabaster' ? [250, 251, 253, 255] : [24, 28, 33, 255]);
+      }
+      const name = mode.toLowerCase() + '-' + theme + '.png';
+      await page.screenshot({ path: join(output, name), animations: 'disabled' });
+      captured.push(name);
     }
   }
-  await capture(routes[0]!);
-  for (const route of routes.slice(1)) {
-    await page.getByRole('link', { name: new RegExp('^' + route + '$', 'i') }).click();
-    await expect(page.getByRole('heading', { level: 1, name: new RegExp('^' + route + '$', 'i') })).toBeVisible();
-    if (route === 'telemetry') {
-      await page.getByRole('button', { name: 'Query telemetry' }).click();
-      await expect(page.getByRole('table', { name: 'Historical telemetry records' })).toBeVisible();
-    }
-    if (route === 'incidents') {
-      await page.getByRole('button', { name: '#1', exact: true }).click();
-      await page.getByRole('button', { name: 'Export evidence' }).click();
-      await expect(page.getByText('Evidence exported')).toBeVisible({ timeout: 20_000 });
-    }
-    if (route === 'evaluation') {
-      await expect(page.getByRole('table', { name: 'Detector comparison' })).toBeVisible();
-      await expect(page.getByText('Training seconds', { exact: true })).toBeVisible();
-    }
-    if (route === 'experiments') await expect(page.getByRole('table', { name: 'Saved numeric model artifacts' })).toBeVisible();
-    await capture(route);
+  await screenshot('Workstation');
+  expect((await request.post(path + '/control', { headers, data: { action: 'resume', speed: 'unpaced' } })).ok()).toBe(true);
+  await expect.poll(async () => (await current()).status, { timeout: 35_000 }).toBe('completed');
+  const incidentPage = await (await request.get(path + '/incidents', { headers })).json();
+  expect(incidentPage.items.length).toBeGreaterThanOrEqual(2);
+  const ids: string[] = [];
+  for (const incident of incidentPage.items.slice(0, 2)) {
+    await expect.poll(async () => {
+      const result = await request.post(`${path}/incidents/${incident.id}/export?generation=2`, { headers });
+      if (result.status() === 429) return false;
+      expect(result.ok(), await result.text()).toBe(true);
+      ids.push((await result.json()).bundle);
+      return true;
+    }).toBe(true);
   }
-  expect(external).toEqual([]);
+  await page.getByRole('link', { name: 'Cases', exact: true }).click();
+  await page.locator('.case-queue button').filter({ hasText: ids[0]!.slice(0, 12) }).click();
+  await expect(page.getByRole('table', { name: 'Observed deviations by signal' })).toBeVisible();
+  await page.getByText(/Compare historical incidents at t = 0/).click();
+  await page.getByLabel(new RegExp(ids[1]!.slice(0, 12))).check();
+  await expect(page.getByText('1 · Dashed')).toBeVisible();
+  await screenshot('Cases');
+
+  await page.getByRole('link', { name: 'Validation', exact: true }).click();
+  await expect(page.getByRole('table', { name: 'Detector validation matrix' })).toBeVisible();
+  await page.getByRole('button', { name: 'Dynamic TCN · candidate' }).click();
+  await expect(page.getByText('Dynamic TCN · experimental · not promoted')).toBeVisible();
+  await screenshot('Validation');
+  await page.getByLabel('Common scoring coverage').check();
+  await expect(page.getByText(/comparison matrix uses common coverage/)).toBeVisible();
+  await page.getByRole('combobox', { name: 'Partition', exact: true }).selectOption('validation');
+  const anchor = page.getByRole('link', { name: 'Inspect', exact: true }).first();
+  await expect(anchor).toHaveAttribute('href', /partition=validation&clock=/);
+  await anchor.click();
+  await expect(page.getByRole('combobox', { name: 'Partition', exact: true })).toHaveValue('validation');
+  await page.getByRole('button', { name: 'Switch replay' }).click();
+  await expect.poll(async () => {
+    const { session } = await (await request.get('/api/v1/replay/sessions', { headers })).json();
+    return session?.partition === 'validation' ? session.frame?.clock_s : null;
+  }).toBe(Number(new URL(page.url()).searchParams.get('clock')));
+
+  await page.getByRole('link', { name: 'Validation', exact: true }).click();
+  for (const dataset of ['skab', 'fd002', 'fd004', 'metropt3']) {
+    await page.getByRole('combobox', { name: 'Benchmark dataset' }).selectOption(dataset);
+    await expect(page.getByRole('table', { name: 'Detector validation matrix' })).toBeVisible();
+    if (dataset.startsWith('fd')) await expect(page.getByRole('table', { name: 'Engine cycle results' })).toBeVisible();
+  }
+  await page.getByRole('link', { name: 'Registry', exact: true }).click();
+  await expect(page.getByRole('table', { name: 'Equipment channels' })).toBeVisible();
+  await page.getByRole('button', { name: 'Verify local artifact' }).click();
+  await expect(page.getByText(/Logical digest verified over/)).toBeVisible();
+  await screenshot('Registry');
+  await page.getByRole('button', { name: 'Model runs & diff' }).click();
+  const runOptions = page.getByRole('checkbox');
+  await runOptions.nth(0).check();
+  await runOptions.nth(1).check();
+  await expect(page.getByRole('table', { name: 'Model provenance comparison' }).getByRole('columnheader')).toHaveCount(3);
+  await page.getByRole('button', { name: 'Assets & schemas' }).click();
+  for (const [name, content] of [
+    ['MetroPT-3 preset', /MetroPT-3/], ['Synthetic preset', /Synthetic/], ['Copy selected profile', /Bench pump/],
+  ] as const) {
+    await page.getByRole('button', { name, exact: true }).click();
+    await expect(page.getByLabel('Equipment profile JSON')).toHaveValue(content);
+  }
+  await page.getByRole('link', { name: 'MetroPT-3', exact: false }).click();
+  await page.getByLabel('Source start, inclusive').fill('2020-07-01T00:00');
+  await page.getByLabel('Source end, exclusive').fill('2020-07-02T00:00');
+  await page.getByRole('button', { name: 'Query telemetry', exact: true }).click();
+  const records = page.getByRole('table', { name: 'Historical telemetry records' });
+  await expect(records).toBeVisible({ timeout: 20_000 });
+  const first = records.getByRole('row').nth(1).getByRole('button');
+  const ordinal = await first.innerText();
+  await first.click();
+  await page.getByRole('button', { name: 'Next page', exact: true }).click();
+  await expect(page.getByText('Page 2', { exact: true })).toBeVisible();
+  await expect(first).not.toHaveText(ordinal);
+  await page.getByRole('button', { name: 'Previous', exact: true }).click();
+  await expect(first).toHaveText(ordinal);
+  await page.getByRole('link', { name: 'Registry', exact: true }).click();
+
+  const profile = await mkdtemp(join(process.env.M5_E2E_DIRECTORY!, 'chrome-zoom-'));
+  const zoomContext = await chromium.launchPersistentContext(profile, {
+    channel: 'chrome', headless: process.env.M4_HEADED !== '1', viewport: { width: 1440, height: 900 },
+  });
+  try {
+    const rendered = await zoomContext.newPage();
+    await rendered.goto(page.url());
+    await rendered.getByLabel('Local bearer credential').fill(token);
+    await rendered.getByRole('button', { name: 'Connect', exact: true }).click();
+    await expect(rendered.getByRole('table', { name: 'Equipment channels' })).toBeVisible();
+    const settings = await zoomContext.newPage();
+    await settings.goto('chrome://settings/appearance');
+    const zoom = settings.getByRole('combobox', { name: 'Page zoom' });
+    const dpi = await rendered.evaluate(() => devicePixelRatio);
+    await zoom.selectOption({ label: '110%' });
+    await expect.poll(() => rendered.evaluate(() => devicePixelRatio)).toBeGreaterThan(dpi);
+    await expect.poll(() => rendered.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1);
+    await zoom.selectOption({ label: '100%' });
+    await expect.poll(() => rendered.evaluate(() => devicePixelRatio)).toBe(dpi);
+  } finally {
+    await zoomContext.close();
+  }
   expect(violations).toEqual([]);
-  await writeFile(join(visualDir, 'layout-verification.json'), JSON.stringify({ layouts, external, violations }, null, 2) + '\n');
+  expect(external).toEqual([]);
+  await writeFile(join(output, 'verification.json'), JSON.stringify({
+    captured, viewports: ['1280×800', '1440×900'], browserZoom: ['100%', '110%'],
+    agent: await page.evaluate(() => navigator.userAgent), external, violations,
+  }, null, 2) + '\n');
 });
 
-test('measures a full accepted unpaced MetroPT-3 replay in Chromium', async ({ browser, page, request }) => {
-  test.setTimeout(155_000);
-  await mkdir(visualDir, { recursive: true });
+test('measures the full accepted unpaced MetroPT-3 replay in Chrome', async ({ browser, page, request }) => {
+  test.setTimeout(240_000);
+  const { token, headers } = await authorize();
   const before = performance.now();
-  await open(page);
+  await connect(page, token);
   const authAndLoadMs = performance.now() - before;
-  const load = await page.evaluate(() => {
-    const nav = performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming;
-    return { domContentLoadedMs: nav.domContentLoadedEventEnd, loadEventMs: nav.loadEventEnd };
-  });
+  await page.getByRole('combobox', { name: 'Dataset', exact: true }).selectOption('metropt3');
+  await expect(page.getByText(/Validation default: TCN autoencoder/)).toBeVisible();
+  await page.getByRole('combobox', { name: 'Partition', exact: true }).selectOption('test');
   await page.getByRole('combobox', { name: 'Playback speed', exact: true }).selectOption('unpaced');
-  await page.getByRole('button', { name: 'Open replay' }).click();
-  await expect(page.getByRole('button', { name: 'Start', exact: true })).toBeEnabled({ timeout: 35_000 });
-  await page.evaluate(() => {
-    const timeline = { updates: 0, last: '', largestGap: 0, prior: performance.now() };
-    Object.assign(window, { replayMeasurement: timeline });
-    new MutationObserver(() => {
-      const label = document.querySelector('.chart-foot .mono')?.textContent ?? '';
-      if (timeline.last !== label) { timeline.updates++; timeline.last = label; }
-    }).observe(document.getElementById('root')!, { subtree: true, childList: true, characterData: true });
-    setInterval(() => {
-      const now = performance.now();
-      timeline.largestGap = Math.max(timeline.largestGap, now - timeline.prior);
-      timeline.prior = now;
-    }, 100);
-  });
+  await page.getByRole('combobox', { name: 'Gap delivery', exact: true }).selectOption('compress');
+  await page.getByRole('button', { name: 'Switch replay' }).or(page.getByRole('button', { name: 'Open replay' })).click();
+  await expect(page.getByRole('button', { name: 'Start', exact: true })).toBeEnabled({ timeout: 45_000 });
+  const { session } = await (await request.get('/api/v1/replay/sessions', { headers })).json();
+  expect(session).toMatchObject({ dataset: 'metropt3', partition: 'test', detector: 'tcn-autoencoder' });
+  const path = '/api/v1/replay/sessions/' + session.id;
   const cdp = await page.context().newCDPSession(page);
   await cdp.send('Performance.enable');
-  const active = await session(request);
   await page.getByRole('button', { name: 'Start', exact: true }).click();
   const started = performance.now();
-  const samples = [];
-  let latest: Awaited<ReturnType<typeof active.current>>;
-  do {
-    latest = await active.current();
+  const samples: { elapsed_ms: number; position: number; heap_bytes?: number }[] = [];
+  await expect.poll(async () => {
+    const current = await (await request.get(path, { headers })).json();
     const stats = await cdp.send('Performance.getMetrics');
-    const measure = await page.evaluate(() => (window as typeof window & { replayMeasurement: {updates: number; largestGap: number} }).replayMeasurement);
-    samples.push({
-      elapsed_ms: performance.now() - started, position: latest.position,
-      heap_bytes: stats.metrics.find(item => item.name === 'JSHeapUsedSize')?.value,
-      chart_updates: measure.updates, timer_max_interval_ms: measure.largestGap,
-    });
-    if (latest.status === 'running') await new Promise(resolve => setTimeout(resolve, 3000));
-  } while (latest.status === 'running');
-  expect(latest.status).toBe('completed');
-  expect(latest.position).toBe(660116);
-  const retained = await page.locator('.chart-wrap [data-retained]').getAttribute('data-retained');
-  const retainedCount = Number(retained);
+    samples.push({ elapsed_ms: performance.now() - started, position: current.position,
+      heap_bytes: stats.metrics.find(item => item.name === 'JSHeapUsedSize')?.value });
+    return [current.status, current.position];
+  }, { timeout: 150_000, intervals: [3000] }).toEqual(['completed', 660116]);
+  await expect(page.getByText('Position 660,116 · generation 1')).toBeVisible();
+  const retainedCount = Number(await page.locator('[data-retained]').getAttribute('data-retained'));
+  expect(retainedCount).toBeGreaterThan(0);
   expect(retainedCount).toBeLessThanOrEqual(2048);
-  await writeFile(join(visualDir, 'performance.json'), JSON.stringify({
-    browser: browser.version(), authAndLoadMs, ...load, retainedCount,
-    final_backend_diagnostics: latest.diagnostics, duration_ms: performance.now() - started,
-    samples,
+  await writeFile(join(output, 'performance.json'), JSON.stringify({
+    browser: browser.version(), authAndLoadMs, retainedCount, duration_ms: performance.now() - started, samples,
   }, null, 2) + '\n');
 });

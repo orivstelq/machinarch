@@ -20,6 +20,7 @@ from machinarch.telemetry.acquire import (
     registry,
     verify_raw,
 )
+from machinarch.telemetry.profile import Preset, preset_profile, read_profile
 from machinarch.telemetry.storage import (
     MAX_QUERY_ROWS,
     normalized_dir,
@@ -55,6 +56,88 @@ def operation() -> Iterator[None]:
     except (OSError, ValueError, zipfile.BadZipFile, duckdb.Error) as exc:
         typer.echo(f"Dataset operation failed: {exc}", err=True)
         raise typer.Exit(1) from exc
+
+
+@dataset_app.command("preset")
+def equipment_preset(name: Preset) -> None:
+    """Print a built-in equipment profile as JSON."""
+    typer.echo(preset_profile(name).model_dump_json(indent=2))
+
+
+@dataset_app.command("validate-profile")
+def validate_profile(profile: Path) -> None:
+    """Validate and print a local JSON equipment profile."""
+    with operation():
+        typer.echo(read_profile(profile).model_dump_json(indent=2))
+
+
+@dataset_app.command("import")
+def dataset_import(
+    identity: str,
+    source: Path,
+    profile: Annotated[Path, typer.Option(help="Versioned equipment profile JSON.")],
+    origin: Annotated[str, typer.Option(help="Source origin or acquisition reference.")],
+    attribution: Annotated[str | None, typer.Option(help="Source attribution and license.")] = None,
+    data_dir: DataRoot = DEFAULT_DATA,
+    config: ConfigPath = DEFAULT_CONFIG,
+) -> None:
+    """Import local CSV or Parquet into an immutable equipment dataset."""
+    from machinarch.telemetry.local import import_local
+
+    with operation():
+        manifest = import_local(
+            data_dir,
+            identity,
+            source,
+            read_profile(profile),
+            load_config(config).resources,
+            origin=origin,
+            attribution=attribution,
+        )
+        typer.echo(manifest.model_dump_json(indent=2))
+
+
+@dataset_app.command("inspect-local")
+def dataset_inspect_local(identity: str, data_dir: DataRoot = DEFAULT_DATA) -> None:
+    """Inspect the profile, provenance and quality summary of a local import."""
+    from machinarch.telemetry.local import open_local
+
+    with operation():
+        _, manifest = open_local(data_dir, identity)
+        typer.echo(manifest.model_dump_json(indent=2))
+
+
+@dataset_app.command("verify-local")
+def dataset_verify_local(
+    identity: str,
+    data_dir: DataRoot = DEFAULT_DATA,
+    config: ConfigPath = DEFAULT_CONFIG,
+) -> None:
+    """Verify local source bytes, normalized parts and the logical observation digest."""
+    from machinarch.telemetry.local import verify_local
+
+    with operation():
+        manifest = verify_local(data_dir, identity, load_config(config).resources)
+        typer.echo(json.dumps({"rows": manifest.rows, "logical_sha256": manifest.logical_sha256}))
+
+
+@dataset_app.command("query-local")
+def dataset_query_local(
+    identity: str,
+    start: Annotated[str, typer.Option(help="Inclusive clock in the profile's basis.")],
+    end: Annotated[str, typer.Option(help="Exclusive clock in the profile's basis.")],
+    limit: Annotated[int, typer.Option(min=1, max=MAX_QUERY_ROWS)] = 100,
+    data_dir: DataRoot = DEFAULT_DATA,
+    config: ConfigPath = DEFAULT_CONFIG,
+) -> None:
+    """Query bounded local observations with explicit quality flags as JSON Lines."""
+    from machinarch.telemetry.local import query_local
+
+    with operation():
+        for row in query_local(
+            data_dir, identity, load_config(config).resources, start, end, limit
+        ):
+            typer.echo(json.dumps(row, separators=(",", ":"), allow_nan=False))
 
 
 @dataset_app.command("fetch")

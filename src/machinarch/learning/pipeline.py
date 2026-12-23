@@ -132,6 +132,17 @@ class PartitionRecord(Manifest):
     logical_input_sha256: SHA
 
 
+def causal_engine(protocol: Protocol, cadence: int, *, temporal: bool) -> FeatureEngine:
+    return FeatureEngine(
+        protocol.window_rows,
+        cadence,
+        protocol.gap_factor,
+        protocol.ewma_alpha,
+        protocol.flatline_after,
+        temporal=temporal,
+    )
+
+
 class PartitionStream:
     def __init__(
         self, data: Data, phase: Partition, cadence: int, *, temporal: bool = False
@@ -140,14 +151,7 @@ class PartitionStream:
         self.data, self.phase = data, phase
         self.begin, self.end = protocol.split(data.dataset).bounds(phase)
         self.active = self.begin + (protocol.embargo_seconds if phase != "train" else 0)
-        self.engine = FeatureEngine(
-            protocol.window_rows,
-            cadence,
-            protocol.gap_factor,
-            protocol.ewma_alpha,
-            protocol.flatline_after,
-            temporal=temporal,
-        )
+        self.engine = causal_engine(protocol, cadence, temporal=temporal)
         self.digest = hashlib.sha256()
         self.rows = self.eligible = self.flagged = 0
         self.reasons: Counter[str] = Counter()

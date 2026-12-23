@@ -6,16 +6,18 @@ from collections import Counter, deque
 from collections.abc import Callable
 from itertools import islice
 from math import isfinite, log
+from operator import itemgetter
 from pathlib import Path
+from threading import Lock
 from time import perf_counter
-from typing import Annotated, Literal
+from typing import Annotated, Literal, NamedTuple
 
 import numpy as np
 from pydantic import Field, model_validator
 
 from machinarch.learning.artifacts import SHA
 from machinarch.learning.features import NUMERIC_LIMIT, STABLE
-from machinarch.streaming.engine import Scored, score_rows
+from machinarch.streaming.engine import Frame, Scored, score_rows
 from machinarch.streaming.registry import Loaded
 from machinarch.telemetry.acquire import (
     MANIFEST_LIMIT,
@@ -28,7 +30,7 @@ from machinarch.telemetry.acquire import (
     staging,
     write_manifest,
 )
-from machinarch.telemetry.metropt import Regime
+from machinarch.telemetry.metropt import CHANNEL_NAMES, Quality, Regime
 
 FEATURES = {"tp3": 1, "oil_temperature": 5, "motor_current": 6}
 QUANTILES = (0.1, 0.25, 0.5, 0.75, 0.9)
@@ -177,16 +179,121 @@ def psi(expected: Bins, observed: Counter[int], sample_count: int) -> float | No
     return result
 
 
+class _QualityRow(NamedTuple):
+    position: int
+    source_row: int
+    clock: int
+    codes: tuple[int, ...]
+    regime: Regime
+    exclusion: str | None
+    gap: bool
+
+
+class QualityWindow:
+    """Bounded observed-row coverage, independent of score or training-reference availability."""
+
+    def __init__(self) -> None:
+        self._rows: deque[_QualityRow] = deque(maxlen=WINDOW)
+        self._channels = [[0] * len(Quality) for _ in CHANNEL_NAMES]
+        self._lock = Lock()
+
+    def clone(self) -> "QualityWindow":
+        result = QualityWindow()
+        with self._lock:
+            result._rows = self._rows.copy()
+            result._channels = [counts.copy() for counts in self._channels]
+        return result
+
+    def update(self, frame: Frame) -> None:
+        scored = frame.scored
+        source = scored.observation
+        codes = source.quality_codes
+        if codes is None:
+            # Original generated rows expose nine channels. Additional channels
+            # not reported by this source must never count as measured dropouts.
+            values = source.measurements or (*source.analog, source.comp, source.outlet)
+            codes = tuple(
+                int(Quality.MISSING if value is None else Quality.VALID) for value in values
+            )
+        exclusion = None if scored.score is not None else scored.reason or "unspecified"
+        row = _QualityRow(
+            frame.index,
+            source.source_row,
+            source.clock,
+            codes,
+            scored.feature.regime,
+            exclusion,
+            frame.gap,
+        )
+        with self._lock:
+            if len(self._rows) == WINDOW:
+                for index, code in enumerate(self._rows[0].codes):
+                    self._channels[index][code] -= 1
+            for index, code in enumerate(row.codes):
+                self._channels[index][code] += 1
+            self._rows.append(row)
+
+    def summary(self) -> dict[str, object]:
+        # Playback can advance on a worker while an HTTP client requests a snapshot.
+        # Copy only the bounded immutable metadata while holding the writer lock.
+        with self._lock:
+            rows = tuple(self._rows)
+            counts = tuple(tuple(tally) for tally in self._channels)
+        exclusions: Counter[str] = Counter()
+        regimes: Counter[Regime] = Counter()
+        gaps = 0
+        for row in rows:
+            regimes[row.regime] += 1
+            if row.exclusion is not None:
+                exclusions[row.exclusion] += 1
+            gaps += row.gap
+        unscored = sum(exclusions.values())
+        channels = {}
+        for name, codes in zip(CHANNEL_NAMES, counts, strict=True):
+            reported = sum(codes)
+            channels[name] = {
+                "reported_rows": reported,
+                "unreported_rows": len(rows) - reported,
+                "valid_rows": codes[Quality.VALID],
+                "missing_rows": codes[Quality.MISSING],
+                "invalid_rows": reported - codes[Quality.VALID] - codes[Quality.MISSING],
+                "invalid_by_reason": {
+                    code.name.lower(): codes[code] for code in Quality if code > Quality.MISSING
+                },
+            }
+        return {
+            "capacity_rows": WINDOW,
+            "observed_rows": len(rows),
+            "first_position": rows[0].position if rows else None,
+            "last_position": rows[-1].position if rows else None,
+            "first_source_row": rows[0].source_row if rows else None,
+            "last_source_row": rows[-1].source_row if rows else None,
+            "first_clock_s": rows[0].clock if rows else None,
+            "last_clock_s": rows[-1].clock if rows else None,
+            "scored_rows": len(rows) - unscored,
+            "unscored_rows": unscored,
+            "score_unavailable_reasons": dict(exclusions),
+            "regime_rows": {regime.value: regimes[regime] for regime in Regime},
+            "gap_boundaries": gaps,
+            "channels": channels,
+        }
+
+
 class Drift:
     def __init__(self, profiles: Reference | None) -> None:
         self.reference = profiles
-        self.recent: dict[tuple[Regime, str], deque[int]] = {}
+        self.recent: dict[tuple[Regime, str], deque[tuple[int, int]]] = {}
         self.counts: dict[tuple[Regime, str], Counter[int]] = {}
+        self.last: dict[tuple[Regime, str], tuple[int, int]] = {}
+        self.position = 0
+        self._lock = Lock()
 
     def clone(self) -> "Drift":
         result = Drift(self.reference)
         result.recent = {key: window.copy() for key, window in self.recent.items()}
         result.counts = {key: counts.copy() for key, counts in self.counts.items()}
+        result.last = self.last.copy()
+        result.position = self.position
         return result
 
     def update(self, row: Scored) -> None:
@@ -194,38 +301,63 @@ class Drift:
             return
         regime = row.feature.regime
         profile = self.reference.regimes.get(regime, {})
-        if not profile:
-            return
-        for name, value in _values(row).items():
-            index = profile[name].index(value)
-            key = (regime, name)
-            recent = self.recent.setdefault(key, deque())
-            counts = self.counts.setdefault(key, Counter())
-            if len(recent) == WINDOW:
-                counts[recent.popleft()] -= 1
-            counts[index] += 1
-            recent.append(index)
+        with self._lock:
+            self.position += 1
+            if not profile:
+                return
+            for name, value in _values(row).items():
+                index = profile[name].index(value)
+                key = (regime, name)
+                recent = self.recent.setdefault(key, deque())
+                counts = self.counts.setdefault(key, Counter())
+                if len(recent) == WINDOW:
+                    counts[recent.popleft()[1]] -= 1
+                counts[index] += 1
+                recent.append((self.position, index))
+                self.last[key] = (row.observation.source_row, row.observation.clock)
 
     def summary(self) -> dict[str, object]:
         if self.reference is None:
             return {"available": False, "reason": "no_training_reference"}
         by_regime = {}
-        for regime, profile in self.reference.regimes.items():
-            results = {}
-            for name, bins in profile.items():
-                key = (regime, name)
-                n = len(self.recent.get(key, ()))
-                results[name] = {
-                    "observations": n,
-                    "psi": psi(bins, self.counts.get(key, Counter()), n),
-                    "reference_constant": bins.constant is not None,
+        with self._lock:
+            position = self.position
+            denominator = min(position, WINDOW)
+            for regime, profile in self.reference.regimes.items():
+                results = {}
+                for name, bins in profile.items():
+                    key = (regime, name)
+                    recent = self.recent.get(key, ())
+                    n = len(recent)
+                    last = self.last.get(key)
+                    since = self.position - recent[-1][0] if recent else None
+                    if since is None:
+                        freshness = "never_observed"
+                    elif since >= WINDOW:
+                        freshness = "outside_window"
+                    elif since:
+                        freshness = "recent"
+                    else:
+                        freshness = "current"
+                    results[name] = {
+                        "observations": n,
+                        "psi": psi(bins, self.counts.get(key, Counter()), n),
+                        "reference_constant": bins.constant is not None,
+                        "freshness": freshness,
+                        "observed_rows_in_window": denominator,
+                        "contributing_rows_in_window": n
+                        - bisect_right(recent, self.position - WINDOW, key=itemgetter(0)),
+                        "rows_since_contribution": since,
+                        "last_source_row": last[0] if last else None,
+                        "last_clock_s": last[1] if last else None,
+                    }
+                by_regime[regime.value] = {
+                    "inputs": {name: results[name] for name in FEATURES},
+                    "score": results["score"],
                 }
-            by_regime[regime.value] = {
-                "inputs": {name: results[name] for name in FEATURES},
-                "score": results["score"],
-            }
         return {
             "available": True,
+            "position": position,
             "training_reference": self.reference.binding,
             "advisory_only": True,
             "by_regime": by_regime,

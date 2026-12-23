@@ -4,12 +4,15 @@ import type { RecordValue } from './api';
 import type { ChartRow } from './chart-data';
 import { Charts } from './Charts';
 import { channelName, clockLabel, clockText, displayName, number, quality } from './format';
-import { Empty, PageTitle, Panel, Table, Values, useReport, useWorkbench } from './ui';
+import { Empty, Panel, Table, Values, useReport, useWorkbench } from './ui';
 
 const PAGE = 256;
 const INITIAL = ['tp3', 'oil_temperature', 'motor_current', 'comp', 'dv_electric'];
 type Cursor = { after_clock: number; after_row: number };
 type Query = { start: string; end: string; channels: string; limit: number };
+
+// Native datetime-local fields omit seconds when they are zero.
+const sourceClock = (value: string) => value.length === 16 ? value + ':00' : value;
 
 export function historyRows(items: RecordValue[], channels: string[]): ChartRow[] {
   return items.flatMap(item => {
@@ -36,7 +39,7 @@ export default function Telemetry() {
   const [start, setStart] = useState<string | null>(null);
   const [end, setEnd] = useState<string | null>(null);
   const [channels, setChannels] = useState(INITIAL);
-  const [query, setQuery] = useState<Query | null>(null);
+  const [query, setQuery] = useState<(Query & { revision: number }) | null>(null);
   const [positions, setPositions] = useState<Cursor[]>([]);
   const [problem, setProblem] = useState('');
   const [selected, setSelected] = useState<number | null>(null);
@@ -53,10 +56,7 @@ export default function Telemetry() {
   const toggle = (channel: string) => setChannels(current => current.includes(channel)
     ? current.filter(key => key !== channel) : [...current, channel]);
 
-  return <main id="main">
-    <PageTitle title="Telemetry" detail="Inspect verified MetroPT-3 observations within a source-time interval">
-      <span className="tag">{metro?.available ? 'Verified local artifact' : 'Dataset unavailable'}</span>
-    </PageTitle>
+  return <>
     <Panel title="Historical query">
       <form onSubmit={event => {
         event.preventDefault();
@@ -65,7 +65,8 @@ export default function Telemetry() {
           setProblem('Choose at least one channel and an increasing interval of at most 31 days.'); return;
         }
         setProblem(''); setPositions([]); setSelected(null);
-        setQuery({ start: first, end: last, channels: channels.join(','), limit: PAGE });
+        setQuery({ start: sourceClock(first), end: sourceClock(last), channels: channels.join(','), limit: PAGE,
+          revision: (query?.revision ?? 0) + 1 });
       }}>
         <div className="query-row">
           <label>Source start, inclusive<input type="datetime-local" step="1" required value={first} onChange={e => setStart(e.currentTarget.value)} /></label>
@@ -82,7 +83,7 @@ export default function Telemetry() {
       </form>
       {problem && <p role="alert" className="notice">{problem}</p>}
     </Panel>
-    {!metro?.available && <p className="notice">Historical queries require a verified MetroPT-3 registry. Synthetic telemetry is available in Operations replay.</p>}
+    {!metro?.available && <p className="notice">MetroPT-3 history requires its verified local registry. Synthetic telemetry is available in replay.</p>}
     <div className="secondary-grid">
       <Panel title="Artifact identity"><Values data={{ raw_sha256: metro?.raw_sha256, normalized_sha256: metro?.sha256,
         observations: metro?.rows, source_clock: metro?.clock_basis, license: metro?.license }} /></Panel>
@@ -96,7 +97,8 @@ export default function Telemetry() {
         : report.error ? <p className="notice">Telemetry query failed. Check the source interval and dataset state.</p>
         : !rows.length ? <p className="notice">No observations matched this interval.</p>
         : <>
-          <Charts rows={rows} channels={definitions.slice(0, 6)} inspect={row => setSelected(row.position)} />
+           <Charts key={`${query.revision}:${positions.length}`} rows={rows} channels={definitions.slice(0, 6)}
+             inspect={row => setSelected(row.position)} selectedPosition={selected ?? undefined} />
           {definitions.length > 6 && <p className="note">The chart shows the first six selected channels. The table contains all selected channels.</p>}
           <Panel title="Observation table" extra={<span className="mono count">Page {positions.length + 1}</span>}>
             <Table label="Historical telemetry records" headers={['Source row', 'Source time', 'Regime', 'Quality', ...definitions.map(c => channelName(c) + ' [' + c.unit + ']')]}>
@@ -118,5 +120,5 @@ export default function Telemetry() {
         </>}
     </div>}
     {!query && <Empty>Select channels and query an interval to inspect observations.</Empty>}
-  </main>;
+  </>;
 }

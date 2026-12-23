@@ -1,5 +1,6 @@
 import { cp, mkdir, readFile, readdir, rename, rm, writeFile } from 'node:fs/promises';
 import { basename, resolve } from 'node:path';
+import { buildPresentation } from './presentation.mjs';
 
 const target = resolve('../src/machinarch/workstation_dist');
 const staging = target + '.stage';
@@ -39,5 +40,6 @@ for (const [directory, entry] of Object.entries(lock.packages).sort(([a], [b]) =
   }
 }
 await writeFile(staging + '/licenses/frontend-notices.txt', notices.join('\n\n') + '\n');
+await buildPresentation(staging + '/presentation', '/workstation');
 await rm(target, { recursive: true, force: true });
 await rename(staging, target);

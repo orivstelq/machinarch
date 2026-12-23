@@ -1,7 +1,7 @@
 """Shared scoring, causal replay and deterministic prefix reconstruction."""
 
 from collections import deque
-from collections.abc import Generator
+from collections.abc import Generator, Iterator
 from copy import deepcopy
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
@@ -139,46 +139,56 @@ def _score_rows(
     offset: int = 0,
     after: tuple[int, int] | None = None,
 ) -> Generator[Scored]:
-    model = loaded.model
-    model.reset()
+    loaded.model.reset()
     pairs = feature_pairs(stream, scenario, offset, after)
     try:
-        for group in batched(pairs, bound):
-            features = tuple(feature for _, feature in group)
-            components: dict[int, tuple[float, ...]] = {}
-            failed = False
-            try:
-                if isinstance(model, NeuralModel):
-                    numeric = model.score_windows(features, components if attribution else None)
-                else:
-                    details: dict[DetectorId, dict[int, tuple[float, ...]]] = {}
-                    numeric = _score_batch(features, [model], details if attribution else None)[
-                        model.kind
-                    ]
-                    components = details.get(model.kind, {})
-            except (RuntimeError, DatasetError, FloatingPointError, OverflowError):
-                failed = True
-                numeric = np.full(len(group), np.nan)
-            for index, (obs, feature) in enumerate(group):
-                value = float(numeric[index])
-                contribution = components.get(index)
-                if not isfinite(value) or (
-                    contribution is not None and not all(map(isfinite, contribution))
-                ):
-                    reason = feature.reason
-                    if reason is None:
-                        reason = (
-                            "unsupported_regime"
-                            if feature.regime not in model.samples
-                            else "inference_failed"
-                            if failed
-                            else "non_finite_score"
-                        )
-                    yield Scored(obs, feature, None, reason, None)
-                else:
-                    yield Scored(obs, feature, value, None, contribution)
+        yield from score_pairs(loaded, pairs, bound, attribution=attribution)
     finally:
         pairs.close()
+
+
+def score_pairs(
+    loaded: Loaded,
+    pairs: Iterator[tuple[Observation, Feature]],
+    bound: int,
+    *,
+    attribution: bool = True,
+) -> Generator[Scored]:
+    model = loaded.model
+    for group in batched(pairs, bound):
+        features = tuple(feature for _, feature in group)
+        components: dict[int, tuple[float, ...]] = {}
+        failed = False
+        try:
+            if isinstance(model, NeuralModel):
+                numeric = model.score_windows(features, components if attribution else None)
+            else:
+                details: dict[DetectorId, dict[int, tuple[float, ...]]] = {}
+                numeric = _score_batch(features, [model], details if attribution else None)[
+                    model.kind
+                ]
+                components = details.get(model.kind, {})
+        except (RuntimeError, DatasetError, FloatingPointError, OverflowError):
+            failed = True
+            numeric = np.full(len(group), np.nan)
+        for index, (obs, feature) in enumerate(group):
+            value = float(numeric[index])
+            contribution = components.get(index)
+            if not isfinite(value) or (
+                contribution is not None and not all(map(isfinite, contribution))
+            ):
+                reason = feature.reason
+                if reason is None:
+                    reason = (
+                        "unsupported_regime"
+                        if feature.regime not in model.samples
+                        else "inference_failed"
+                        if failed
+                        else "non_finite_score"
+                    )
+                yield Scored(obs, feature, None, reason, None)
+            else:
+                yield Scored(obs, feature, value, None, contribution)
 
 
 def attribution_names(kind: DetectorId) -> tuple[str, ...]:
@@ -201,7 +211,37 @@ class CursorState:
     pending: tuple[Scored, ...]
 
 
-class Cursor:
+class ScoringProgress:
+    def __init__(self, loaded: Loaded) -> None:
+        self.alarm = IncidentMachine(loaded.threshold, loaded.policy, loaded.gap_seconds)
+        self.position = self.scored = self.unscorable = self.failures = 0
+        self.clock: int | None = None
+        self.max_clock: int | None = None
+
+    def consume(self, row: Scored) -> Frame:
+        if self.position >= MAX_REPLAY_ROWS:
+            raise DatasetError("replay row budget exhausted")
+        self.position += 1
+        clock = row.observation.clock
+        delta = None if self.clock is None else clock - self.clock
+        self.clock = clock
+        if self.max_clock is None or clock > self.max_clock:
+            self.max_clock = clock
+        self.scored += row.score is not None
+        self.unscorable += row.score is None
+        self.failures += row.reason in ("inference_failed", "non_finite_score")
+        incidents = self.alarm.update(clock, row.observation.source_row, row.score)
+        return Frame(
+            self.position,
+            row,
+            delta,
+            delta is not None and delta > self.alarm.gap_seconds,
+            self.alarm.state,
+            incidents,
+        )
+
+
+class Cursor(ScoringProgress):
     def __init__(
         self,
         loaded: Loaded,
@@ -214,15 +254,12 @@ class Cursor:
     ) -> None:
         if scenario is not None and loaded.data.dataset != "synthetic":
             raise DatasetError("fault injection is restricted to separate synthetic replay")
+        super().__init__(loaded)
         self.stream = PartitionStream(
             loaded.data, phase, loaded.cadence, temporal=isinstance(loaded.model, NeuralModel)
         )
         self.bound = _block_size(loaded, batch_rows)
         self.pending: deque[Scored] = deque()
-        self.alarm = IncidentMachine(loaded.threshold, loaded.policy, loaded.gap_seconds)
-        self.position = self.scored = self.unscorable = self.failures = 0
-        self.clock: int | None = None
-        self.max_clock: int | None = None
         self.after: tuple[int, int] | None = None
         self.exhausted = False
         self.finished: tuple[Alarm, ...] = ()
@@ -282,27 +319,8 @@ class Cursor:
         if row is None:
             self.finished = self.alarm.finish() or self.finished
             return None
-        if self.position >= MAX_REPLAY_ROWS:
-            raise DatasetError("replay row budget exhausted")
-        self.position += 1
         self.pending.popleft()
-        clock = row.observation.clock
-        delta = None if self.clock is None else clock - self.clock
-        self.clock = clock
-        if self.max_clock is None or clock > self.max_clock:
-            self.max_clock = clock
-        self.scored += row.score is not None
-        self.unscorable += row.score is None
-        self.failures += row.reason in ("inference_failed", "non_finite_score")
-        incidents = self.alarm.update(clock, row.observation.source_row, row.score)
-        return Frame(
-            self.position,
-            row,
-            delta,
-            delta is not None and delta > self.alarm.gap_seconds,
-            self.alarm.state,
-            incidents,
-        )
+        return self.consume(row)
 
     def close(self) -> None:
         self.iterator.close()

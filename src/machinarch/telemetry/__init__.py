@@ -23,6 +23,12 @@ _TIMESTAMP = re.compile(
 ChannelId = Annotated[str, Field(max_length=64, pattern=r"^[a-z][a-z0-9]*(?:[._-][a-z0-9]+)*$")]
 
 
+def parse_offset_timestamp(value: str) -> datetime:
+    if _TIMESTAMP.fullmatch(value) and not value.endswith("-00:00"):
+        return datetime.fromisoformat(value)
+    raise ValueError("expected an ISO 8601 timestamp with explicit offset")
+
+
 class Validity(StrEnum):
     VALID = "valid"
     MISSING = "missing"
@@ -44,13 +50,8 @@ class TelemetrySample(BaseModel):
     def validate_timestamp_format(cls, value: object, info: ValidationInfo) -> datetime:
         if isinstance(value, datetime):
             return value
-        if (
-            info.mode == "json"
-            and isinstance(value, str)
-            and _TIMESTAMP.fullmatch(value)
-            and not value.endswith("-00:00")
-        ):
-            return datetime.fromisoformat(value)
+        if info.mode == "json" and isinstance(value, str):
+            return parse_offset_timestamp(value)
         raise ValueError("expected an aware datetime or an ISO 8601 timestamp with explicit offset")
 
     @field_validator("timestamp")

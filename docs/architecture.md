@@ -31,3 +31,18 @@ React routes share an in-memory session store and a single authenticated fetch-b
 The source distribution includes build prerequisites and the production wheel packages the workstation. The same FastAPI process serves static assets and authenticated API traffic. [Installation](install.md)
 
 Keep sensor faults and missingness separate from machine anomaly scores. Missing and invalid scores carry a reason and an absent value.
+
+
+## Collector intake and incident review
+
+```mermaid
+flowchart LR
+    Client[Authenticated local collector] --> Intake[Event-time transaction]
+    Intake --> SQLite[Samples, watermark and quality state]
+    SQLite --> Telemetry[Incoming telemetry]
+    Dataset[Verified offline dataset] --> Replay[Replay and causal inference]
+    Replay --> Evidence[Verified incident bundle]
+    Evidence --> Review[Persistent local incident review]
+```
+
+The intake database keeps immutable device profiles, event IDs, bounded reorder state and finalized quality. Its UTC timestamps are independent of MetroPT-3 source-local interpretation. Replay continues to use frozen model inputs. Review revisions bind to the verified incident bundle, so a later replay generation does not overwrite the earlier assessment.

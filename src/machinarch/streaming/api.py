@@ -43,10 +43,14 @@ from machinarch.streaming.contract import (
     TelemetryPage,
 )
 from machinarch.streaming.controller import Action, OpenSession, Service, ServiceError
+from machinarch.streaming.design_api import MAX_UPLOAD, UPLOAD_PATH, UPLOAD_TYPE, design_router
 from machinarch.streaming.engine import MAX_REPLAY_ROWS, GapPolicy, PlaybackSpeed
 from machinarch.streaming.evidence import export
-from machinarch.streaming.registry import SERVICE_DETECTORS, PartitionName, Registry
-from machinarch.streaming.workstation import ASSET_PREFIX, Workstation
+from machinarch.streaming.intake_api import intake_call, intake_router
+from machinarch.streaming.live import Monitor, MonitorRequest, MonitorStatus
+from machinarch.streaming.registry import SERVICE_DETECTORS, PartitionName, Registry, RunId
+from machinarch.streaming.review import review_router
+from machinarch.streaming.workstation import ASSET_PREFIX, PRESENTATION_PREFIX, Workstation
 from machinarch.telemetry.acquire import DatasetError, Manifest
 from machinarch.telemetry.metropt import CHANNEL_NAMES, CHANNELS
 from machinarch.telemetry.storage import open_normalized, query
@@ -59,7 +63,6 @@ MAX_CONCURRENT = 12
 MAX_RESPONSE = 2 * 1024**2
 HOST_DEFAULT = "127.0.0.1"
 PORT_DEFAULT = 8765
-RunId = Annotated[str, Field(pattern=r"^[0-9a-f]{32}$")]
 ParamId = Annotated[str, PathParam(pattern=r"^[0-9a-f]{32}$")]
 Offset = Annotated[int, Query(ge=0, le=256)]
 Limit = Annotated[int, Query(ge=1, le=32)]
@@ -137,7 +140,7 @@ class LocalGuard:
             and method in ("GET", "HEAD")
             and (
                 (public and scope.get("raw_path", path.encode()) != path.encode())
-                or (not public and path.startswith(ASSET_PREFIX))
+                or (not public and path.startswith((ASSET_PREFIX, PRESENTATION_PREFIX)))
             )
         ):
             await error("not_found", 404)(scope, receive, send)
@@ -152,12 +155,29 @@ class LocalGuard:
                 await error("csrf_intent_required", 403)(scope, receive, send)
                 return
         lengths = values(b"content-length")
-        if lengths and (len(lengths) != 1 or not lengths[0].isdigit() or len(lengths[0]) > 8):
+        uploading = (
+            method == "POST"
+            and path == UPLOAD_PATH
+            and scope.get("raw_path", path.encode()) == path.encode()
+        )
+        if lengths and (
+            len(lengths) != 1
+            or not lengths[0].isdigit()
+            or len(lengths[0]) > (9 if uploading else 8)
+        ):
             await error("invalid_content_length", 400)(scope, receive, send)
             return
         length = int(lengths[0]) if lengths else 0
-        if length > MAX_BODY:
+        if length > (MAX_UPLOAD if uploading else MAX_BODY):
             await error("request_body_too_large", 413)(scope, receive, send)
+            return
+        if uploading:
+            if not length or values(b"transfer-encoding"):
+                await error("upload_requires_content_length", 411)(scope, receive, send)
+            elif values(b"content-type") != [UPLOAD_TYPE] or values(b"content-encoding"):
+                await error("invalid_equipment_upload_type", 415)(scope, receive, send)
+            else:
+                await self.app(scope, receive, send)
             return
         if public and self.workstation is not None:
             if length or values(b"transfer-encoding"):
@@ -177,6 +197,22 @@ class LocalGuard:
             if body and values(b"content-type") != [b"application/json"]:
                 await error("json_content_type_required", 415)(scope, receive, send)
                 return
+
+            if body:
+
+                def unique(items: list[tuple[str, object]]) -> dict[str, object]:
+                    result: dict[str, object] = {}
+                    for key, value in items:
+                        if key in result:
+                            raise ValueError("duplicate JSON member")
+                        result[key] = value
+                    return result
+
+                try:
+                    json.loads(body.decode("utf-8"), object_pairs_hook=unique)
+                except (ValueError, RecursionError):
+                    await error("invalid_request", 422)(scope, receive, send)
+                    return
 
             async def buffered() -> Message:
                 nonlocal body
@@ -248,6 +284,7 @@ def create_app(
 ) -> FastAPI:
     expected_host = authority(host, port)
     service = Service(registry)
+    monitor = Monitor(registry)
     expensive_lock = asyncio.Lock()
     last_expensive = -float("inf")
 
@@ -255,6 +292,7 @@ def create_app(
     async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
         expiry = asyncio.create_task(service.expire())
         with execution("cpu", 1), threadpool_limits(limits=1):
+            following = asyncio.create_task(monitor.follow(service.worker))
             try:
                 yield
             finally:
@@ -262,9 +300,14 @@ def create_app(
                     cleanup()
                 finally:
                     expiry.cancel()
-                    with suppress(asyncio.CancelledError):
-                        await expiry
-                    await service.close()
+                    following.cancel()
+                    try:
+                        with suppress(asyncio.CancelledError):
+                            await expiry
+                        with suppress(asyncio.CancelledError):
+                            await following
+                    finally:
+                        await service.close()
 
     app = FastAPI(
         title="Machinarch local API",
@@ -551,6 +594,23 @@ def create_app(
             lambda: export(registry.work_root, session, alarm, generation, horizon)
         )
         return response({"bundle": record.id, "rows": record.rows, "version": record.version})
+
+    @app.get("/api/v1/intake/monitor", response_model=MonitorStatus | None)
+    async def monitor_status() -> JSONResponse:
+        current = monitor.status
+        return response(current.model_dump(mode="json") if current is not None else None)
+
+    @app.post("/api/v1/intake/monitor")
+    async def monitor_attach(body: MonitorRequest) -> MonitorStatus:
+        return await local(lambda: intake_call(lambda: monitor.attach(body)))
+
+    @app.delete("/api/v1/intake/monitor", status_code=204)
+    async def monitor_detach() -> None:
+        await local(lambda: intake_call(monitor.detach))
+
+    app.include_router(intake_router(registry))
+    app.include_router(review_router(registry))
+    app.include_router(design_router(service, limits))
 
     schema = app.openapi()
     components = schema["components"]

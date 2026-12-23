@@ -9,11 +9,11 @@ import numpy as np
 import torch
 from torch.nn import functional as F
 
-from machinarch.learning.features import ANALOG, STABLE, FeatureEngine
+from machinarch.learning.features import STABLE, FeatureEngine
 from machinarch.learning.pipeline import Data
 from machinarch.learning.protocol import training_cadence
 from machinarch.neural.model import Autoencoder, NeuralModel, Windows, execution, fit_normalization
-from machinarch.neural.protocol import Device, Experiment, Seed
+from machinarch.neural.protocol import Architecture, Device, DynamicArchitecture, Experiment, Seed
 from machinarch.telemetry.acquire import DatasetError, Manifest
 from machinarch.telemetry.metropt import Regime, clock_seconds
 
@@ -154,7 +154,7 @@ def prepare(data: Data, protocol: Experiment, seed: Seed, deadline: float) -> Pr
 
 def loss(model: Autoencoder, batch: torch.Tensor) -> torch.Tensor:
     reconstruction = model.forward(batch)[:, -1, :]
-    error = F.mse_loss(reconstruction, batch[:, -1, : len(ANALOG)])
+    error = F.mse_loss(reconstruction, batch[:, -1, : model.arch.outputs])
     if not bool(torch.isfinite(error).item()):
         raise DatasetError("non-finite neural loss")
     return error
@@ -170,8 +170,6 @@ def clip_gradients(model: Autoencoder, cap: float) -> None:
 def fit_model(
     data: Data, protocol: Experiment, seed: Seed, device: Device
 ) -> tuple[NeuralModel, Prepared, Trace]:
-    from machinarch.telemetry.ingest import peak_rss
-
     start = time.perf_counter()
     deadline = start + protocol.training_seconds_limit
     if seed not in protocol.training_seeds:
@@ -180,8 +178,26 @@ def fit_model(
     normalization = fit_normalization(prepared.fit, protocol)
     fit = normalization.apply(prepared.fit)
     monitor = normalization.apply(prepared.monitor)
+    model, trace = train_windows(
+        fit, monitor, protocol.architecture, protocol, seed, device, start, deadline
+    )
+    return NeuralModel(model, normalization, prepared.support, protocol, device), prepared, trace
+
+
+def train_windows(
+    fit: Windows,
+    monitor: Windows,
+    architecture: Architecture | DynamicArchitecture,
+    protocol: Experiment,
+    seed: Seed,
+    device: Device,
+    start: float,
+    deadline: float,
+) -> tuple[Autoencoder, Trace]:
+    from machinarch.telemetry.ingest import peak_rss
+
     with execution(device, protocol.threads, seed) as target:
-        model = Autoencoder(protocol.architecture, protocol.infer_batch).to(target)
+        model = Autoencoder(architecture, protocol.infer_batch).to(target)
         optimizer = torch.optim.AdamW(
             model.parameters(), lr=protocol.learning_rate, weight_decay=protocol.weight_decay
         )
@@ -243,4 +259,4 @@ def fit_model(
         peak_rss_bytes=peak_rss(),
         parameters=model.parameter_count,
     )
-    return NeuralModel(model, normalization, prepared.support, protocol, device), prepared, trace
+    return model.eval(), trace

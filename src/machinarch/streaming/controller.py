@@ -7,7 +7,7 @@ import logging
 from collections import Counter, OrderedDict, deque
 from collections.abc import AsyncGenerator, Callable
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, field
 from threading import Event
 from time import monotonic, perf_counter
 from typing import Literal
@@ -17,7 +17,7 @@ from machinarch.learning.detectors import DetectorId
 from machinarch.learning.protocol import DatasetKind
 from machinarch.neural.protocol import Device
 from machinarch.streaming.alarms import Alarm
-from machinarch.streaming.drift import Drift, Reference, reference
+from machinarch.streaming.drift import Drift, QualityWindow, Reference, reference
 from machinarch.streaming.engine import (
     MAX_REPLAY_ROWS,
     MAX_REPLAY_SECONDS,
@@ -42,7 +42,7 @@ MAX_EVENT_BYTES = 16 * 1024
 MAX_CLIENTS = 4
 HEARTBEAT_SECONDS = 10
 WORK_ROWS = 32
-DRIFT_INTERVAL = 256
+DRIFT_INTERVAL = 32
 SEEK_DEADLINE = 180
 LOG = logging.getLogger(__name__)
 Status = Literal["paused", "running", "seeking", "stopped", "completed", "degraded"]
@@ -139,6 +139,7 @@ class Playback:
     drift: Drift
     incidents: OrderedDict[int, Alarm]
     finalized_count: int = 0
+    quality_window: QualityWindow = field(default_factory=QualityWindow)
 
     def retain(self, alarm: Alarm) -> None:
         self.incidents[alarm.id] = alarm
@@ -148,6 +149,7 @@ class Playback:
     def advance(self) -> Frame | None:
         frame = self.cursor.advance()
         if frame is not None:
+            self.quality_window.update(frame)
             self.drift.update(frame.scored)
             if self.cursor.alarm.pending is not None:
                 self.retain(self.cursor.alarm.pending)
@@ -163,6 +165,7 @@ class Checkpoint:
     drift: Drift
     incidents: OrderedDict[int, Alarm]
     finalized_count: int
+    quality_window: QualityWindow
 
 
 class Checkpoints:
@@ -211,6 +214,7 @@ class Checkpoints:
             playback.drift.clone(),
             playback.incidents.copy(),
             playback.finalized_count,
+            playback.quality_window.clone(),
         )
         if len(cache) >= limit:
             cache.popitem(last=False)
@@ -274,6 +278,7 @@ class Session:
             point.drift.clone() if point else Drift(self.profile),
             point.incidents.copy() if point else OrderedDict(),
             point.finalized_count if point else 0,
+            point.quality_window.clone() if point else QualityWindow(),
         )
 
     async def call[T](self, work: Callable[[], T]) -> T:
@@ -297,10 +302,15 @@ class Session:
             "clock_s": cursor.clock,
             "error": self.problem,
             "frame": self.last_frame,
+            "quality_window": self.playback.quality_window.summary(),
             "event_cursor": self.journal.head,
             "earliest_event_cursor": self.journal.first_cursor,
             "scenario": self.spec.scenario.model_dump(mode="json") if self.spec.scenario else None,
             "diagnostics": {
+                "alarm_policy": self.loaded.policy.model_dump(mode="json"),
+                "checkpoint_positions": sorted(
+                    set(list(self.checkpoints.blocks) + list(self.checkpoints.buffered))
+                ),
                 "uptime_seconds": monotonic() - self.created,
                 "scored_rows": cursor.scored,
                 "unscorable_rows": cursor.unscorable,
@@ -436,24 +446,30 @@ class Session:
             )
         for alarm in frame.incidents:
             self.alarm_event(alarm)
-        if frame.index % DRIFT_INTERVAL == 0:
-            self.journal.publish("drift", self.playback.drift.summary())
 
     async def advance(self, count: int) -> None:
-        def pull() -> list[Frame | None]:
+        def pull() -> list[tuple[Frame | None, dict[str, object] | None]]:
             frames = []
             for _ in range(count):
                 if self.cancelled.is_set():
                     break
                 frame = self.playback.advance()
-                frames.append(frame)
+                diagnostics = None
+                if frame is not None and (frame.index == 1 or frame.index % DRIFT_INTERVAL == 0):
+                    diagnostics = self.playback.drift.summary()
+                    diagnostics.update(
+                        generation=self.generation,
+                        position=frame.index,
+                        quality_window=self.playback.quality_window.summary(),
+                    )
+                frames.append((frame, diagnostics))
                 if frame is None:
                     break
                 self.checkpoints.capture(self.playback)
             return frames
 
         started = perf_counter()
-        for frame in await self.call(pull):
+        for frame, diagnostics in await self.call(pull):
             if frame is None:
                 self.finish("completed")
                 self.journal.publish(
@@ -461,6 +477,8 @@ class Session:
                 )
                 break
             self.emit(frame)
+            if diagnostics is not None:
+                self.journal.publish("drift", diagnostics)
         self.processing_seconds += perf_counter() - started
 
     def finish(self, status: Status) -> None:

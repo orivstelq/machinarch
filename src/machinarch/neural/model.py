@@ -13,7 +13,7 @@ from torch.nn import functional as F
 
 from machinarch.learning.detectors import DetectorId, Numeric, Score
 from machinarch.learning.features import ANALOG, NUMERIC_LIMIT, Feature
-from machinarch.neural.protocol import Architecture, Device, Experiment
+from machinarch.neural.protocol import Architecture, Device, DynamicArchitecture, Experiment
 from machinarch.telemetry.acquire import DatasetError, Manifest
 from machinarch.telemetry.metropt import Regime
 
@@ -66,9 +66,9 @@ class CausalConv(nn.Module):
 
 
 class Autoencoder(nn.Module):
-    def __init__(self, arch: Architecture, batch_limit: int) -> None:
+    def __init__(self, arch: Architecture | DynamicArchitecture, batch_limit: int) -> None:
         super().__init__()
-        self.arch = Architecture.model_validate(arch.model_dump())
+        self.arch = type(arch).model_validate(arch.model_dump())
         self.batch_limit = batch_limit
         self.encode1 = CausalConv(arch.inputs, arch.hidden, arch.kernel, arch.dilations[0])
         self.encode2 = CausalConv(arch.hidden, arch.hidden, arch.kernel, arch.dilations[1])
@@ -89,7 +89,7 @@ class Autoencoder(nn.Module):
             or tuple(windows.shape[1:]) != (self.arch.window, self.arch.inputs)
             or windows.dtype != torch.float32
         ):
-            raise DatasetError("expected bounded float32 input shaped (batch, 12, 9)")
+            raise DatasetError("expected bounded float32 input matching the model shape")
         first = F.relu(self.encode1.forward(windows.transpose(1, 2)))
         encoded = F.relu(self.encode2.forward(first))
         latent = self.latent.forward(encoded)

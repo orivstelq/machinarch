@@ -1,5 +1,7 @@
 # Classical detector evaluation
 
+The accepted classical and temporal protocols are described below. The separate V1 profile-bound experiment, full-trace metrics and secondary dataset results are in [equipment detector validation](equipment-validation.md).
+
 ## Frozen protocol
 
 [Protocol v1](../src/machinarch/learning/protocol-v1.json) was committed before detector scoring. MetroPT-3 uses half-open source-clock partitions. The first calendar month follows the provider's training guidance. The next three months give a separate validation partition containing the first two documented intervals. The remaining rows contain the later two intervals and form the held-out test partition. Those facts set the boundaries without inspecting detector performance. [UCI dataset and guidance](https://archive.ics.uci.edu/dataset/791/metropt+3+dataset)

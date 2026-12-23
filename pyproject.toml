@@ -1,6 +1,6 @@
 [project]
 name = "machinarch"
-version = "0.1.0"
+version = "1.0.0"
 description = "Local-first industrial telemetry and anomaly analysis"
 readme = "README.md"
 requires-python = ">=3.12,<3.13"
@@ -57,19 +57,23 @@ source-include = [
   "SECURITY.md",
   "THIRD_PARTY_NOTICES.md",
   "docs/**",
+  "examples/intake_collector.py",
   "assets/brand/**",
+  "assets/brand-v2/**",
   "workstation/package.json",
   "workstation/package-lock.json",
   "workstation/index.html",
   "workstation/*.config.*",
   "workstation/tsconfig.json",
   "workstation/scripts/**",
+  "workstation/presentation/**",
   "workstation/src/**",
   "workstation/e2e/**",
 ]
 source-exclude = [
   "/artifacts",
   "/data",
+  "/docs/REDESIGN_SPEC.md",
   "/runs",
   "/workstation/dist",
   "/workstation/node_modules",

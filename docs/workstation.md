@@ -11,38 +11,49 @@ npm --prefix workstation run build
 uv run --no-sync machinarch serve --host 127.0.0.1 --port 8765
 ```
 
-Open `http://127.0.0.1:8765/operations`. Read the bearer credential from the private file named by the CLI and paste it into the browser prompt. Neither the server nor the workstation includes the token in the URL. The workstation keeps it in tab memory. Lock or refresh clears it. After reconnecting, the workstation attaches to the current backend session and marks earlier browser history unavailable. A server restart creates a fresh credential and an empty session registry.
+Open `http://127.0.0.1:8765/workstation`. Paste the bearer credential from the private file named by the CLI. The credential stays in tab memory; lock or refresh clears it. The only persistent browser preference is the selected theme. Reconnecting attaches to the current replay and marks unrecoverable history. A server restart creates a fresh credential and an empty replay registry; a configured collector monitor recovers from committed intake.
 
 With assets available, `machinarch serve` serves both the static workstation and the protected API. The service stays API-only when no workstation build is present or when you pass `--api-only`. Vite is a build tool in this workflow. There is no production Node listener or dev proxy.
 
 | Route | Work |
 | --- | --- |
-| `/operations` | Select a saved detector, reconstruct and control replay, inspect synchronized source signals, quality, score, attribution and advisory PSI |
-| `/telemetry` | Query a bounded MetroPT-3 source-time interval and inspect registered channels, raw identities and validity |
-| `/incidents` | Inspect generation-scoped retained incidents and export local evidence |
-| `/evaluation` | Inspect accepted MetroPT-3, original synthetic and fresh synthetic reports |
-| `/experiments` | Inspect verified saved runs, model identities, thresholds, split bounds and provenance |
+| `/workstation` | Switch among replay, live collector and historical range. Inspect synchronized elapsed-time plots, quality and regime ribbons, the direct cursor, XY pairs, attribution and advisory drift. |
+| `/cases` | Investigate replay, collector and saved incidents; compare verified same-dataset cases at confirmation time, export replay evidence and record structured reviews. |
+| `/validation` | Inspect immutable equipment experiment bundles and accepted comparisons, including validation cutoffs, coverage, alarm rates and supported event metrics. |
+| `/registry` | Import CSV/Parquet with an explicit equipment profile, verify artifacts, attach a compatible collector detector, and compare two saved model runs. |
 
 A model, dataset, partition, device or gap-policy change takes effect when you switch replay. Switching closes the single active backend session first. Start and resume use the configured delivery speed. Seek reconstructs the prefix and updates the generation only after the engine commits it. A long seek can take more than 15 seconds. Keep the page open until confirmation. The backend rate-limits seek and restart attempts. A failed reconstruction leaves the previous position available.
 
 ## Data and demonstration
 
-On the accepted checkout, Operations can open either verified MetroPT-3 or the synthetic process replay. The accepted seed 1749 TCN is selected when present, and PCA appears alongside it. To prepare a clean checkout for synthetic replay, run an explicit small synthetic training command from the repository root. It writes a new saved run under `runs/` and needs no industrial dataset.
+The Workstation can open verified MetroPT-3 or Synthetic replay. Its default compares the saved validation calibrations of the accepted seed-1749 TCN and PCA: among enabled cutoffs with observed exposure within the frozen alarm budget, it chooses the lower observed validation incident rate. On the accepted registry this chooses the TCN for MetroPT-3 (2.200 vs. 5.634 incidents/day) and PCA for Synthetic (1.821 vs. 3.642). This is an alarm-burden choice, independent of test scores and event matches. If neither accepted reference is available, explicitly select a compatible saved run. Dynamic equipment TCN results are experimental and are not replay defaults.
+
+To prepare a clean checkout for Synthetic replay, train a local run (this needs no industrial dataset):
 
 ```sh
 uv run machinarch train synthetic --detector pca
 uv run machinarch runs list
 ```
 
-The original and fresh benchmark views require the corresponding completed comparison records under the configured run registry. Opening the workstation does not acquire data, train models, or rerun evaluation. Historical telemetry requires the verified normalized MetroPT-3 registry. To prepare it, use the existing explicit dataset acquisition, verification and import commands. [Dataset provenance and commands](datasets.md)
+The original and fresh comparisons use completed records under the configured run registry. Equipment benchmark reports and verified model inventories live in `equipment-validation-v1/` alongside the configured service work directory. The default is `artifacts/equipment-validation-v1/`. See the [equipment evaluation commands](equipment-validation.md#reproduce-locally). Opening a report does not train a model or rerun evaluation. Historical range can read verified MetroPT-3 or immutable local CSV/Parquet registrations. For a browser import, select a file and supply a JSON profile, origin, and optional attribution. The API streams only that selected file and publishes through the existing verifier; it accepts no server filenames from the browser.
 
 ## Comparison and incident interpretation
 
 MetroPT-3 timestamps remain in the dataset's civil clock coordinates. MetroPT-3 authoritative event accuracy is unavailable. Exploratory event results identify the frozen source-local matching assumption. Synthetic comparisons use their saved generator labels. The table preserves unavailable average precision, PR-AUC and frozen-slice VUS-PR values. Observed incident counts and ranking scores answer different questions. [Evaluation protocol](evaluation.md)
 
-The browser retains up to 2,048 recent replay observations and the engine's retained incident page. Canvas strips share a cursor and zoom over ordered samples, with original source clock labels and separate gap markers. Downsampling preserves local extrema and boundaries for gaps, missingness, regime changes and threshold crossings. The display shows retained and plotted counts when they differ. A broken stream draws no new line through lost history. Historical queries use keyset pagination on clock and source row, one page of at most 256 rows at a time, up to 32 pages for one view. Narrow the interval to continue beyond that client limit. No route loads the full normalized dataset.
+The browser retains up to 2,048 replay observations and the engine's retained incident page. Canvas lanes share an elapsed-time axis and direct crosshair. Hover inspects; click locks, horizontal drag zooms, Alt+wheel changes the time range, and Shift+wheel changes the vertical scale. `R` resets scale, `X` opens XY correlation, `B`/`I` toggle the signal rail and inspector, `Space` plays or pauses, arrows step through observations, Shift+arrows jump ten, and brackets jump to retained incidents. `E` opens the current case, and Cmd/Ctrl+K opens the command palette. Panel dividers resize by drag or arrow keys. MetroPT-3 historical queries retain bounded keyset pagination, while local profile queries display at most 512 observations per interval.
 
-Incident context comes from the retained browser observations. Earlier context can be reconstructed by the engine's local evidence export, where the export budgets permit. The page reports the actual bundle ID. Verify the bundle under the configured work directory using `machinarch incident verify`. Model contributions explain score terms and do not establish causality.
+Cases reconstruct bounded pre/post-confirmation observations from the source and verified model, independently of browser retention. Saved evidence remains inspectable if reconstructing artifacts are unavailable; the view then displays only the verified bundle interval. Up to four saved cases from the same dataset can be aligned relative to each confirmation. The deviation matrix uses an observed pre-event median and reports unavailable baselines. The collector case view reads finalized intake history and reports where score projections have aged out. Existing replay evidence limits and bundle verification remain in force.
+
+## Review a saved incident
+
+On Cases, select a retained replay incident and choose **Export evidence**. The exact exported bundle opens in the review dock. Verify it with `machinarch incident verify` against the local bundle directory.
+
+Choose review state, classification, suspected subsystem and confidence. A handoff note has a 500-character limit. A successful edit appends a timestamped revision, up to 32 entries per bundle, while retaining compatibility with earlier reviews. Reconnect and select the saved case after a seek or server restart. **Evidence identity** shows the manifest digest, session, generation and format.
+
+Choose **Download printable HTML** from a verified saved case. Open the downloaded file locally and use Print or Save as PDF in the browser. The self-contained report includes the saved review revision, source clock, confirmation measurements, score trace and evidence identity. It labels annotated fault onset as unestablished by the bundle. Keep the original bundle for `machinarch incident verify`; the HTML does not replace it.
+
+The local review store keeps the latest disposition and note for up to 32 distinct bundles under the configured work directory. Copy both the exports and the review store when preserving this workspace with the service stopped. If another operator saves first, read your draft and choose **Discard draft and load latest review** before editing again. A changed manifest prevents a note from being attached to different evidence. A review describes operator handling. Detector scores and contributions retain their original interpretation.
 
 ## Build the wheel
 
@@ -56,7 +67,7 @@ uv pip install --python .package-env --no-deps dist/*.whl
 
 The isolated wheel can serve the built application without Node or a source checkout. Give the CLI a local `machinarch.toml` and the desired input and run directories. The wheel built without Node assets retains the M4 API. Source-only Python checks continue on Linux, macOS and Windows.
 
-Barlow Condensed, IBM Plex Sans and IBM Plex Mono are Latin WOFF2 builds from the exact locked Fontsource packages, sourced from the official font families. Their SIL Open Font License 1.1 files are included in the wheel. The original project SVGs remain the brand authority. [Brand assets and upstream licenses](../assets/brand/README.md)
+IBM Plex Sans and IBM Plex Mono are local Latin WOFF2 builds from the locked Fontsource packages. The new geometric identity uses the approved `assets/brand-v2/` SVGs. Alabaster Slate and Control-Room Dark share semantic plot, quality and anomaly colors.
 
 ## Troubleshooting and verification
 

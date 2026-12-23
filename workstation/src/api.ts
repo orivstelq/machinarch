@@ -1,6 +1,8 @@
 import type { components, paths } from './api.generated';
 
 type Schemas = components['schemas'];
+export type ReviewPage = Schemas['ReviewPage'];
+export type SavedReview = Schemas['SavedReview'];
 export type Frame = Schemas['TelemetryFrame'];
 export type Session = Schemas['SessionState'];
 export type SessionOpen = paths['/api/v1/replay/sessions']['post']['requestBody']['content']['application/json'];
@@ -29,6 +31,10 @@ export const identity = (value: unknown): value is string =>
 const labels: Record<string, string> = {
   authentication_required: 'Enter the current local credential.',
   engine_unavailable: 'The local engine is unavailable. Check that Machinarch is serving.',
+  review_revision_conflict: 'A newer review was saved. Load it before editing again.',
+  review_evidence_changed: 'The evidence manifest has changed. This review cannot be saved against it.',
+  review_storage_full: 'The local review store is full.',
+  review_store_unavailable: 'The local review store could not be opened.',
   incompatible_api: 'The workstation and local API versions differ.',
   operation_rate_limited: 'The engine is busy. Try again shortly.',
   local_artifact_or_operation_failed: 'The operation failed. Check the verified local dataset and saved model.',
@@ -41,6 +47,9 @@ const labels: Record<string, string> = {
   export_storage_exhausted: 'The local evidence directory is full.',
   incident_generation_changed: 'The replay generation changed. Select an incident from the current generation.',
   invalid_request: 'The engine rejected this request. Check the input and its bounds.',
+  invalid_equipment_profile: 'Check the dataset identifier, source provenance, and profile JSON against a Registry preset.',
+  invalid_equipment_upload: 'Choose a nonempty CSV or Parquet file and keep the profile within the upload limit.',
+  bundle_not_found: 'This saved evidence bundle is no longer available locally.',
   timeout: 'The engine did not respond before the request deadline.',
   invalid_response: 'The engine returned an invalid or unsupported response.',
 };
@@ -140,9 +149,9 @@ export class Client {
     }
   }
 
-  read<T>(path: string, query?: Parameters<typeof url>[1], signal?: AbortSignal): Promise<T> {
+  read<T>(path: string, query?: Parameters<typeof url>[1], signal?: AbortSignal, timeout?: number): Promise<T> {
     const key = url(path, query);
-    if (signal) return this.#json(key, { signal }) as Promise<T>;
+    if (signal || timeout !== undefined) return this.#json(key, { signal, timeout }) as Promise<T>;
     const existing = this.#reads.get(key);
     if (existing) return existing as Promise<T>;
     const request = this.#json(key, {});
@@ -155,6 +164,33 @@ export class Client {
 
   mutate<T>(path: string, method: 'POST' | 'DELETE', body?: unknown, timeout = 195_000, signal?: AbortSignal) {
     return this.#json(url(path), { method, body, timeout, signal }) as Promise<T>;
+  }
+
+  async report(bundle: string, abort: AbortSignal): Promise<Blob> {
+    if (!identity(bundle)) throw new ApiError('invalid_request');
+    const signal = AbortSignal.any([abort, this.#epoch.signal, AbortSignal.timeout(15_000)]);
+    const response = await this.#fetch(`/api/v1/incident-reviews/${bundle}/report`, {}, signal);
+    if (!response.ok) return await rejectResponse(response);
+    if (!response.headers.get('content-type')?.startsWith('text/html;')) throw new ApiError('invalid_response');
+    return await response.blob();
+  }
+
+  async uploadEquipment<T>(metadata: unknown, file: File, abort: AbortSignal): Promise<T> {
+    if (!this.#token) throw new ApiError('authentication_required', 401);
+    const bytes = new TextEncoder().encode(JSON.stringify(metadata));
+    const header = new DataView(new ArrayBuffer(4));
+    header.setUint32(0, bytes.length);
+    const response = await fetch('/api/v1/equipment/import', {
+      method: 'POST', headers: {
+        Authorization: 'Bearer ' + this.#token, 'X-Machinarch-Intent': 'control',
+        'Content-Type': 'application/octet-stream',
+      },
+      body: new Blob([header.buffer, bytes, file]),
+      mode: 'same-origin', credentials: 'omit', redirect: 'error', cache: 'no-store',
+      signal: AbortSignal.any([this.#epoch.signal, abort, AbortSignal.timeout(600_000)]),
+    });
+    if (!response.ok) return await rejectResponse(response);
+    return await response.json() as T;
   }
 
   async events(id: string, after: number, signal: AbortSignal): Promise<ReadableStream<Uint8Array>> {
