@@ -19,20 +19,19 @@
     </a>
     <nav aria-label="Product navigation">
       <a href="../">Overview</a>
-      <a href="../demo/" aria-current="page">Demonstration</a>
+      <a href="../demo/" aria-current="page">Demo</a>
       <a href="../#documentation">Documentation</a>
       <a href="https://github.com/orivstelq/machinarch">GitHub</a>
-      <a class="button" href="https://github.com/orivstelq/machinarch/blob/5aa6b540bc0ab7108143890d7245e0f1cfc853aa/docs/install.md">Install &amp; Open Workstation</a>
     </nav>
     <button type="button" id="theme" aria-label="Switch color theme" aria-pressed="false">Control-Room Dark</button>
   </div></header>
   <main id="main" class="wrap demo">
-    <p class="eyebrow">Recorded demonstration · Synthetic equipment telemetry</p>
-    <h1>Follow a compressor incident</h1>
-    <p class="lead">Start with normal operation, follow the score to confirmation, then inspect what changed. Measurements and scores come from an actual Machinarch run. There is no live inference or connected equipment here.</p>
+    <h1>Compressor replay</h1>
+    <p class="lead">Recorded demonstration · Synthetic equipment telemetry</p>
+    <div class="sample">
     <section class="instrument" aria-labelledby="trace-title">
       <div class="instrument-head">
-        <div><h2 id="trace-title">Synchronized recorded observations</h2><p id="run-label" class="minor">Synthetic compressor / PCA / CPU</p></div>
+        <div><h2 id="trace-title">Synchronized signals</h2><p id="run-label" class="minor">Synthetic compressor / PCA / CPU</p></div>
         <output id="state" aria-live="polite">Normal operation</output>
       </div>
       <div class="transport">
@@ -47,12 +46,10 @@
       <p class="plot-key minor">Shading: confirmed incident interval · Dashed score line: frozen threshold · Regime ribbon: blue for loaded</p>
       <dl id="readings" aria-label="Selected observation"></dl>
     </section>
-    <div class="demo-detail">
       <section class="instrument detail">
-        <p class="eyebrow">Recorded incident</p>
-        <h2>Inspect confirmation</h2>
+        <h2>Incident inspector</h2>
         <p id="incident-time"></p>
-        <button id="inspect" type="button" disabled>Inspect incident <span aria-hidden="true">↗</span></button>
+        <button id="inspect" type="button" disabled>Inspect incident</button>
         <div id="evidence" hidden>
           <table>
             <caption>Observed changes at confirmation</caption>
@@ -62,20 +59,13 @@
           <p id="baseline-note" class="minor"></p>
         </div>
       </section>
-      <section class="instrument detail">
-        <p class="eyebrow">Interpretation</p>
-        <h2>What the score means</h2>
-        <p>PCA scores reconstruction error. The dashed line is the frozen validation threshold; the detector also requires sustained high scores before confirmation.</p>
-        <p>Confirmation is a detector decision, not annotated fault onset or proof of a physical failure. A selected simulated interval cannot establish detection reliability in plant equipment.</p>
-        <details><summary>Recording provenance</summary><dl id="provenance"></dl></details>
-      </section>
     </div>
+    <details class="method">
+      <summary>Recording provenance and limitations</summary>
+      <p>This excerpt uses measurements and scores from a saved Machinarch run, without live inference. PCA scores reconstruction error; confirmation requires sustained scores above a frozen validation threshold.</p>
+      <p>Confirmation is a detector decision, not annotated fault onset or proof of a physical failure. A selected simulated interval cannot establish detection reliability in plant equipment.</p>
+      <dl id="provenance"></dl>
+    </details>
   </main>
-  <footer><div class="wrap footer-links">
-  <span>Machinarch · Local-first industrial telemetry</span>
-  <a href="../#documentation">Documentation</a>
-  <a href="https://github.com/orivstelq/machinarch">Source code</a>
-  <a href="https://github.com/orivstelq/machinarch/blob/5aa6b540bc0ab7108143890d7245e0f1cfc853aa/docs/install.md">Install &amp; Open Workstation</a>
-</div></footer>
 </body>
 </html>

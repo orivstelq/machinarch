@@ -7,6 +7,7 @@ function apply(dark) {
   button.setAttribute('aria-pressed', String(dark));
   document.querySelectorAll('[data-mode]').forEach(image => {
     image.src = new URL(`./${image.dataset.mode}-${dark ? 'control-room' : 'alabaster'}.png`, import.meta.url).href;
+    image.closest('.full-image').href = image.src;
   });
 }
 button.addEventListener('click', () => {
