@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; connect-src 'none'; base-uri 'none'; form-action 'none'">
+  <title>Machinarch · Recorded demonstration</title>
+  <link rel="icon" href="../presentation-assets/favicon.svg">
+  <link rel="stylesheet" href="../presentation-assets/product.css">
+  <script type="module" src="../presentation-assets/theme.mjs"></script>
+  <script type="module" src="../presentation-assets/demo.mjs"></script>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+  <header><div class="wrap nav">
+    <a class="brand" href="../" aria-label="Machinarch home">
+      <img class="light-logo" src="../presentation-assets/wordmark.svg" alt="" width="150" height="30">
+      <img class="dark-logo" src="../presentation-assets/wordmark-dark.svg" alt="" width="150" height="30">
+    </a>
+    <nav aria-label="Product navigation">
+      <a href="../">Overview</a>
+      <a href="../demo/" aria-current="page">Demonstration</a>
+      <a href="../#documentation">Documentation</a>
+      <a href="https://github.com/orivstelq/machinarch">GitHub</a>
+      <a class="button" href="https://github.com/orivstelq/machinarch/blob/main/docs/install.md">Install &amp; Open Workstation</a>
+    </nav>
+    <button type="button" id="theme" aria-label="Switch color theme" aria-pressed="false">Control-Room Dark</button>
+  </div></header>
+  <main id="main" class="wrap demo">
+    <p class="eyebrow">Recorded demonstration · Synthetic equipment telemetry</p>
+    <h1>Follow a compressor incident</h1>
+    <p class="lead">Start with normal operation, follow the score to confirmation, then inspect what changed. Measurements and scores come from an actual Machinarch run. There is no live inference or connected equipment here.</p>
+    <section class="instrument" aria-labelledby="trace-title">
+      <div class="instrument-head">
+        <div><h2 id="trace-title">Synchronized recorded observations</h2><p id="run-label" class="minor">Synthetic compressor / PCA / CPU</p></div>
+        <output id="state" aria-live="polite">Normal operation</output>
+      </div>
+      <div class="transport">
+        <button id="play" class="primary" type="button" disabled>Play</button>
+        <button id="restart" type="button" disabled>Restart</button>
+        <label for="scrub">Recorded time</label>
+        <input id="scrub" type="range" min="0" max="0" value="0" disabled>
+        <output id="clock" for="scrub"></output>
+      </div>
+      <noscript><p class="minor">Enable JavaScript for playback and observation inspection.</p></noscript>
+      <div id="plot"></div>
+      <p class="plot-key minor">Shading: confirmed incident interval · Dashed score line: frozen threshold · Regime ribbon: blue for loaded</p>
+      <dl id="readings" aria-label="Selected observation"></dl>
+    </section>
+    <div class="demo-detail">
+      <section class="instrument detail">
+        <p class="eyebrow">Recorded incident</p>
+        <h2>Inspect confirmation</h2>
+        <p id="incident-time"></p>
+        <button id="inspect" type="button" disabled>Inspect incident <span aria-hidden="true">↗</span></button>
+        <div id="evidence" hidden>
+          <table>
+            <caption>Observed changes at confirmation</caption>
+            <thead><tr><th scope="col">Signal</th><th scope="col">Baseline</th><th scope="col">Confirmed</th><th scope="col">Change</th></tr></thead>
+            <tbody></tbody>
+          </table>
+          <p id="baseline-note" class="minor"></p>
+        </div>
+      </section>
+      <section class="instrument detail">
+        <p class="eyebrow">Interpretation</p>
+        <h2>What the score means</h2>
+        <p>PCA scores reconstruction error. The dashed line is the frozen validation threshold; the detector also requires sustained high scores before confirmation.</p>
+        <p>Confirmation is a detector decision, not annotated fault onset or proof of a physical failure. A selected simulated interval cannot establish detection reliability in plant equipment.</p>
+        <details><summary>Recording provenance</summary><dl id="provenance"></dl></details>
+      </section>
+    </div>
+  </main>
+  <footer><div class="wrap footer-links">
+  <span>Machinarch · Local-first industrial telemetry</span>
+  <a href="../#documentation">Documentation</a>
+  <a href="https://github.com/orivstelq/machinarch">Source code</a>
+  <a href="https://github.com/orivstelq/machinarch/blob/main/docs/install.md">Install &amp; Open Workstation</a>
+</div></footer>
+</body>
+</html>

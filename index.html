@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; connect-src 'none'; base-uri 'none'; form-action 'none'">
+  <title>Machinarch · Industrial telemetry workstation</title>
+  <meta name="description" content="A local-first engineering workstation for machine condition monitoring, anomaly detection, and evidence-based incident investigation.">
+  <link rel="icon" href="./presentation-assets/favicon.svg">
+  <link rel="stylesheet" href="./presentation-assets/product.css">
+  <script type="module" src="./presentation-assets/theme.mjs"></script>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+  <header><div class="wrap nav">
+    <a class="brand" href="./" aria-label="Machinarch home">
+      <img class="light-logo" src="./presentation-assets/wordmark.svg" alt="" width="150" height="30">
+      <img class="dark-logo" src="./presentation-assets/wordmark-dark.svg" alt="" width="150" height="30">
+    </a>
+    <nav aria-label="Product navigation">
+      <a href="./" aria-current="page">Overview</a>
+      <a href="./demo/">Demonstration</a>
+      <a href="./#documentation">Documentation</a>
+      <a href="https://github.com/orivstelq/machinarch">GitHub</a>
+      <a class="button" href="https://github.com/orivstelq/machinarch/blob/main/docs/install.md">Install &amp; Open Workstation</a>
+    </nav>
+    <button type="button" id="theme" aria-label="Switch color theme" aria-pressed="false">Control-Room Dark</button>
+  </div></header>
+  <main id="main">
+    <section class="hero wrap" aria-labelledby="title">
+      <div>
+        <p class="eyebrow">Local-first industrial telemetry</p>
+        <h1 id="title">Industrial intelligence, grounded in machine data.</h1>
+        <p class="lead">Machinarch is an engineering workstation for machine condition monitoring, anomaly detection, and evidence-based incident investigation.</p>
+        <div class="actions">
+          <a class="button primary" href="./demo/">Explore Demonstration <span aria-hidden="true">→</span></a>
+          <a class="button" href="https://github.com/orivstelq/machinarch/blob/main/docs/install.md">Install &amp; Open Workstation</a>
+        </div>
+        <p class="minor">The recorded demo uses Synthetic compressor data. No account or installation is needed.</p>
+      </div>
+      <figure class="hero-image">
+        <img src="./presentation-assets/workstation-alabaster.png" data-mode="workstation" alt="Machinarch Workstation with synchronized anomaly score, pressure, temperature and current traces beside a quality inspector" width="1440" height="1021" fetchpriority="high">
+        <figcaption>01 / Workstation <span>Synthetic compressor replay</span></figcaption>
+      </figure>
+    </section>
+    <section class="flow-band">
+      <div class="wrap">
+        <p class="eyebrow">Investigation workflow</p>
+        <ol class="workflow">
+          <li>Equipment telemetry</li><li>Ingest &amp; validate</li><li>Causal detection</li><li>Investigate incidents</li><li>Verify evidence</li>
+        </ol>
+        <p>Follow a detector decision back to the source measurements, check where signal quality may explain it, and preserve the evidence for review.</p>
+      </div>
+    </section>
+    <section class="wrap section" aria-labelledby="modes">
+      <p class="eyebrow">The installed application</p>
+      <h2 id="modes">Four views of the same investigation</h2>
+      <div class="mode-grid">
+        <article><img src="./presentation-assets/workstation-alabaster.png" data-mode="workstation" alt="Workstation replay with synchronized telemetry traces" width="1440" height="1021" loading="lazy"><h3><span>01</span> Workstation</h3><p>Replay source telemetry and inspect synchronized signals, detector scores and data quality.</p></article>
+        <article><img src="./presentation-assets/cases-alabaster.png" data-mode="cases" alt="Cases comparison with recorded traces aligned at detector confirmation" width="1440" height="1036" loading="lazy"><h3><span>02</span> Cases</h3><p>Compare incidents at confirmation, record a review and verify the underlying evidence.</p></article>
+        <article><img src="./presentation-assets/validation-alabaster.png" data-mode="validation" alt="Validation matrix and operating curve for the Synthetic benchmark" width="1440" height="1043" loading="lazy"><h3><span>03</span> Validation</h3><p>See frozen thresholds, held-out detector results and where evidence or coverage is limited.</p></article>
+        <article><img src="./presentation-assets/registry-alabaster.png" data-mode="registry" alt="Registry showing a pump profile, signal schema and local import form" width="1440" height="900" loading="lazy"><h3><span>04</span> Registry</h3><p>Import CSV or Parquet, verify equipment profiles and compare saved runs.</p></article>
+      </div>
+    </section>
+    <section class="flow-band">
+      <div class="wrap">
+        <p class="eyebrow">Verified engineering baseline · V1.0.0</p>
+        <dl class="results">
+          <div><dt>660,116</dt><dd>MetroPT-3 test observations reproduced against saved CPU scores</dd></div>
+          <div><dt>240</dt><dd>Automated tests passed across Python, frontend and browser suites</dd></div>
+          <div><dt>Local</dt><dd>CPU execution without paid inference services</dd></div>
+        </dl>
+        <p class="minor">Local benchmark and release checks, not an industrial capacity or reliability claim.</p>
+      </div>
+    </section>
+    <section class="wrap section docs-grid" id="documentation" aria-labelledby="docs-title">
+      <div>
+        <p class="eyebrow">Documentation</p>
+        <h2 id="docs-title">Run Machinarch locally</h2>
+        <p>From the local V1.0 source checkout, use CPython 3.12, uv, Node.js 24.14.1 and npm 11.11.0. Build once, train the Synthetic PCA example, then start the loopback server.</p>
+        <pre><code>uv sync --locked
+npm --prefix workstation ci
+npm --prefix workstation run build
+uv run --no-sync machinarch train synthetic --detector pca
+uv run --no-sync machinarch serve --host 127.0.0.1 --port 8765</code></pre>
+        <p class="minor">Open the workstation and paste the credential from the private file named by the CLI. The installed wheel includes the frontend and needs no Node server.</p>
+      </div>
+      <aside class="docs-links" aria-label="Technical references">
+        <h3>Read the source documentation</h3>
+        <ul>
+          <li><a href="https://github.com/orivstelq/machinarch/blob/main/docs/architecture.md">Architecture</a></li>
+          <li><a href="https://github.com/orivstelq/machinarch/blob/main/docs/evaluation.md">Evaluation methodology</a></li>
+          <li><a href="https://github.com/orivstelq/machinarch/blob/main/docs/install.md">Installation documentation</a></li>
+          <li><a href="https://github.com/orivstelq/machinarch/blob/main/docs/limitations.md">Known limitations</a></li>
+        </ul>
+        <p class="minor">Machinarch is observational. It has not been validated in industrial deployment and does not control equipment or provide safety assurance.</p>
+      </aside>
+    </section>
+  </main>
+  <footer><div class="wrap footer-links">
+  <span>Machinarch · Local-first industrial telemetry</span>
+  <a href="./#documentation">Documentation</a>
+  <a href="https://github.com/orivstelq/machinarch">Source code</a>
+  <a href="https://github.com/orivstelq/machinarch/blob/main/docs/install.md">Install &amp; Open Workstation</a>
+</div></footer>
+</body>
+</html>
