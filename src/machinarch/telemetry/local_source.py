@@ -1,7 +1,7 @@
 """Bounded CSV and Parquet adapters for equipment-profile imports."""
 
 import csv
-from collections.abc import Iterator
+from collections.abc import Generator
 from datetime import UTC, timedelta
 from pathlib import Path
 
@@ -25,7 +25,7 @@ def source_columns(profile: EquipmentProfile) -> tuple[str, ...]:
     return (profile.clock.column, *(item.column for item in profile.channels))
 
 
-def csv_records(path: Path, profile: EquipmentProfile) -> Iterator[SourceRecord]:
+def csv_records(path: Path, profile: EquipmentProfile) -> Generator[SourceRecord, None, None]:
     with path.open("rb") as source:
         raw_header = source.readline(MAX_LINE + 1)
         if len(raw_header) > MAX_LINE:
@@ -56,7 +56,7 @@ def parquet_records(
     profile: EquipmentProfile,
     limits: ResourceLimits,
     spill: Path,
-) -> Iterator[SourceRecord]:
+) -> Generator[SourceRecord, None, None]:
     columns = source_columns(profile)
     with engine(limits, spill, [path]) as connection:
         metadata = connection.execute(

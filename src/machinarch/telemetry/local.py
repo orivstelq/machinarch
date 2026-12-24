@@ -4,6 +4,7 @@ import hashlib
 import time
 from collections import Counter
 from collections.abc import Iterable, Iterator
+from contextlib import closing
 from itertools import batched
 from math import isfinite
 from pathlib import Path
@@ -361,13 +362,15 @@ def import_local(
                 if source_format == "csv"
                 else parquet_records(kept, profile, limits, scratch / "source-spill")
             )
-            staged = _write_parts(
-                scratch,
-                _parsed(records, profile),
-                (*columns, "invalid_token_digest"),
-                (*types, pl.String),
-                batch_size,
-            )
+            # Close the source before staging cleanup, including on rejected rows.
+            with closing(records):
+                staged = _write_parts(
+                    scratch,
+                    _parsed(records, profile),
+                    (*columns, "invalid_token_digest"),
+                    (*types, pl.String),
+                    batch_size,
+                )
             digest = hashlib.sha256()
 
             def normalized_rows() -> Iterator[Row]:
