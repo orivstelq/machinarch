@@ -1,22 +1,22 @@
-import { StrictMode, Suspense, lazy, useRef } from 'react';
+import { StrictMode, Suspense, lazy, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { BrowserRouter, NavLink, Navigate, Route, Routes } from 'react-router-dom';
-import emblem from '../../assets/brand/emblem.svg';
-import wordmark from '../../assets/brand/wordmark.svg';
-import { displayName } from './format';
+import { BrowserRouter, NavLink, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
+import emblem from '../../assets/brand-v2/emblem.svg';
+import wordmark from '../../assets/brand-v2/wordmark.svg';
+import wordmarkDark from '../../assets/brand-v2/wordmark-dark.svg';
+import { ThemeContext } from './design';
+import type { Theme } from './design';
+import { clockText, detectorName, displayName } from './format';
 import { workbench } from './store';
 import { useWorkbench } from './ui';
-import './style.css';
+import './engineering.css';
 
-const Operations = lazy(() => import('./Operations'));
-const Telemetry = lazy(() => import('./Telemetry'));
-const Incidents = lazy(() => import('./Incidents'));
-const Evaluation = lazy(() => import('./Evaluation'));
-const Experiments = lazy(() => import('./Experiments'));
+const Operations = lazy(() => import('./WorkstationMode'));
+const Cases = lazy(() => import('./CasesMode'));
+const Validation = lazy(() => import('./ValidationMode'));
+const Registry = lazy(() => import('./RegistryMode'));
 const links = [
-  ['operations', 'Operations', 'wave'], ['telemetry', 'Telemetry', 'bars'],
-  ['incidents', 'Incidents', 'incident'], ['evaluation', 'Evaluation', 'check'],
-  ['experiments', 'Experiments', 'layers'],
+  ['workstation', 'Workstation'], ['cases', 'Cases'], ['validation', 'Validation'], ['registry', 'Registry'],
 ];
 
 function Login() {
@@ -44,47 +44,94 @@ function Login() {
 
 function Workstation() {
   const state = useWorkbench();
-  return <>
+  const navigate = useNavigate();
+  const location = useLocation();
+  const [theme, setTheme] = useState<Theme>(() => localStorage.getItem('machinarch-theme') === 'control-room' ? 'control-room' : 'alabaster');
+  const [filter, setFilter] = useState('');
+  const palette = useRef<HTMLDialogElement>(null);
+  const field = useRef<HTMLInputElement>(null);
+  const source = new URLSearchParams(location.search).get('source') ?? 'replay';
+  const activeCount = state.incidents.filter(item => item.state !== 'finalized').length;
+  useLayoutEffect(() => { document.documentElement.dataset.theme = theme; }, [theme]);
+  useEffect(() => {
+    function toggle(event: KeyboardEvent) {
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k' && state.engine) {
+        event.preventDefault();
+        if (palette.current?.open) palette.current.close();
+        else { palette.current?.showModal(); field.current?.focus(); }
+      }
+    }
+    window.addEventListener('keydown', toggle);
+    return () => window.removeEventListener('keydown', toggle);
+  }, [state.engine]);
+  function jump(to: string) {
+    palette.current?.close();
+    setFilter('');
+    navigate(to);
+  }
+  return <ThemeContext.Provider value={theme}>
     <a className="skip" href="#main">Skip to workspace</a>
     <header className="masthead">
-      <img className="wordmark" src={wordmark} alt="Machinarch" width="172" height="44" />
+      <NavLink to="/workstation" className="brand" aria-label="Machinarch home"><img className="wordmark" src={theme === 'control-room' ? wordmarkDark : wordmark} alt="Machinarch" width="122" height="28" /></NavLink>
+      <nav className="modes" aria-label="Engineering modes">{links.map(([path, label]) =>
+        <NavLink key={path} to={'/' + path}>{label}</NavLink>)}</nav>
       <div className="system-status">
-        <div className="connection"><i className={state.connection === 'connected' ? 'ready' : 'attention'} />
-          <span>{displayName(state.connection)}</span></div>
-        <div className="system-value"><span>Dataset</span><strong>{state.session?.dataset === 'metropt3' ? 'MetroPT-3' : state.session ? 'Synthetic' : 'None'}</strong></div>
-        <div className="system-value"><span>Replay</span><strong>{state.session ? displayName(state.session.status) : 'Idle'}</strong></div>
+        <span className="connection"><i className={state.connection === 'connected' ? 'ready' : 'attention'} />{state.engine ? 'Local engine' : displayName(state.connection)}</span>
+        {state.session && <span className="shell-selection mono">{source === 'replay' || location.pathname !== '/workstation' ? `${state.session.dataset === 'metropt3' ? 'MetroPT-3' : 'Synthetic'} / ${detectorName(state.session.detector)}` : displayName(source)}</span>}
       </div>
       <div className="mast-actions">
-        <span className="mono version">v{state.engine?.version ?? '0.1.0'}</span>
+        {state.engine && <><NavLink className={'indicator ' + (activeCount ? 'alert' : '')} to="/cases">{activeCount} active replay</NavLink>
+          <button className="compact" onClick={() => { palette.current?.showModal(); field.current?.focus(); }}>Commands <kbd>⌘K</kbd></button></>}
+        <button className="compact" aria-label="Switch theme" onClick={() => {
+          const next = theme === 'alabaster' ? 'control-room' : 'alabaster';
+          setTheme(next); localStorage.setItem('machinarch-theme', next);
+        }}>{theme === 'alabaster' ? 'Alabaster Slate' : 'Control-Room Dark'}</button>
         {state.engine && <button className="compact" onClick={() => workbench.lock()}>Lock</button>}
       </div>
     </header>
-    <div className="shell">
-      <aside className="rail">
-        <nav aria-label="Workstation">{links.map(([path, label, icon]) =>
-          <NavLink key={path} to={'/' + path} aria-disabled={!state.engine}>
-            <span className={'nav-icon ' + icon} aria-hidden="true" /><span>{label}</span>
-          </NavLink>)}</nav>
-        <div className="rail-foot"><strong>Local workstation</strong><span>Industrial Machine Intelligence</span></div>
-      </aside>
-      <div className="workspace">
-        {state.notice && <div className="global-notice" role="alert">{state.notice}</div>}
-        {!state.engine ? <Login /> : <Suspense fallback={<p className="notice" role="status">Loading workspace</p>}>
-          <Routes>
-            <Route path="/operations" element={<Operations />} />
-            <Route path="/telemetry" element={<Telemetry />} />
-            <Route path="/incidents" element={<Incidents />} />
-            <Route path="/evaluation" element={<Evaluation />} />
-            <Route path="/experiments" element={<Experiments />} />
-            <Route path="*" element={<Navigate to="/operations" replace />} />
-          </Routes>
-        </Suspense>}
-      </div>
+    <div className="workspace">
+      {state.notice && <div className="global-notice" role="alert">{state.notice}</div>}
+      {!state.engine ? <Login /> : <Suspense fallback={<p className="notice" role="status">Loading workspace</p>}>
+        <Routes>
+          <Route path="/workstation" element={<Operations />} />
+          <Route path="/cases" element={<Cases />} />
+          <Route path="/validation" element={<Validation />} />
+          <Route path="/registry" element={<Registry />} />
+          <Route path="/telemetry" element={<Navigate to="/workstation?source=history" replace />} />
+          <Route path="/incidents" element={<Navigate to="/cases" replace />} />
+            <Route path="/evaluation" element={<Navigate to="/validation?view=accepted" replace />} />
+          <Route path="/experiments" element={<Navigate to="/registry?tab=models" replace />} />
+          <Route path="*" element={<Navigate to="/workstation" replace />} />
+        </Routes>
+      </Suspense>}
     </div>
-  </>;
+    {state.engine && <dialog ref={palette} className="palette" aria-labelledby="command-title"
+      onClose={() => setFilter('')}>
+      <div className="panel-head"><h2 id="command-title">Jump to</h2><button className="compact" onClick={() => palette.current?.close()}>Close</button></div>
+      <form onSubmit={event => {
+        event.preventDefault();
+        const session = state.session;
+        const input = filter.trim();
+        const stamp = Date.parse(/(?:Z|[+-]\d\d:\d\d)$/.test(input) ? input : input + 'Z');
+        if (session && /^\d{4}-\d\d-\d\dT/.test(input) && Number.isFinite(stamp)) {
+          jump(`/workstation?asset=${session.dataset}&partition=${session.partition}&clock=${Math.floor(stamp / 1000)}`);
+        }
+      }}>
+        <label>Mode, asset, incident, or ISO timestamp<input ref={field} value={filter} onChange={e => setFilter(e.currentTarget.value)} /></label>
+      </form>
+      <div className="command-options">
+        {[...links.map(([path, label]) => [label!, `/${path}`]),
+          ['Live collector', '/workstation?source=live'], ['Historical range', '/workstation?source=history'],
+          ...state.datasets.filter(asset => asset.available).map(asset => [asset.id, `/workstation?asset=${asset.id}`]),
+          ...state.incidents.slice(0, 24).map(item => [`Incident ${item.id} · ${clockText(item.start, state.session?.dataset === 'synthetic')}`, `/cases?incident=${item.id}`]),
+        ].filter(([label]) => label!.toLowerCase().includes(filter.toLowerCase())).map(([label, to], index) =>
+          <button key={index} onClick={() => jump(to!)}>{label}</button>)}
+      </div>
+    </dialog>}
+  </ThemeContext.Provider>;
 }
 
 const root = document.getElementById('root');
 if (!root) throw new Error('Missing workstation root');
-if (location.pathname === '/') history.replaceState(null, '', '/operations');
+if (location.pathname === '/') history.replaceState(null, '', '/workstation');
 createRoot(root).render(<StrictMode><BrowserRouter><Workstation /></BrowserRouter></StrictMode>);

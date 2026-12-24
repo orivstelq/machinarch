@@ -1,5 +1,7 @@
 # Dataset governance
 
+For importing your own CSV or Parquet data, see [Local equipment and datasets](equipment.md).
+
 ## MetroPT-3
 
 Primary benchmark. The UCI release contains multivariate readings from an operating train compressor. Cite Narjes Davari, Bruno Veloso, Rita Ribeiro and Joao Gama, *MetroPT-3 Dataset*, UCI Machine Learning Repository, DOI 10.24432/C5VW3R. The dataset is CC BY 4.0. Retain attribution, link to the license, and identify modifications in any derived material. The accompanying paper describes a related MetroPT release. Keep its data and labels distinct from the UCI release. [UCI dataset and citation](https://archive.ics.uci.edu/dataset/791/metropt+3+dataset) · [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) · [Related MetroPT paper](https://doi.org/10.1038/s41597-022-01877-3)

@@ -1,79 +1,79 @@
-![Machinarch wordmark](assets/brand/wordmark.svg)
+![Machinarch](assets/brand-v2/wordmark.svg)
 
-Machinarch is a local-first industrial anomaly detection engine for multivariate telemetry. It combines causal statistical and machine learning detectors, temporal reconstruction, deterministic replay and an authenticated analysis workstation.
+# Machinarch 1.0
 
-**Detect deviation. Understand machines.**
+Machinarch is a local workstation for investigating multichannel machine telemetry. Use it to replay recorded signals, inspect whether an alarm coincided with missing data or a regime change, and hand off an investigation with a printable report and a verifiable evidence bundle.
 
-![Machinarch Operations showing synthetic compressor replay, synchronized channels, and an anomaly score](docs/images/operations.png)
+![Workstation showing a synthetic compressor replay with synchronized traces and cursor diagnostics](docs/images/workstation-alabaster.png)
 
-[Operations, Telemetry, Incidents, Evaluation and Experiments screenshots](docs/screenshots.md)
+[All four modes in both themes](docs/screenshots.md)
 
-## Features
+[Product overview](https://orivstelq.github.io/machinarch/) · [Interactive recorded demo](https://orivstelq.github.io/machinarch/demo/) · [Architecture](docs/architecture.md) · [Recording provenance](docs/presentation.md)
 
-- Verify and normalize MetroPT-3 locally, then query selected channels with explicit timestamps, gaps and validity flags.
-- Compare saved detectors with frozen thresholds and chronology-aware evaluation.
-- Replay recorded telemetry with synchronized charts, deterministic seek, regime and quality lanes, and advisory drift diagnostics.
-- Inspect retained incidents and export local evidence bundles with SHA-256 manifests.
+The public demo plays recorded Synthetic telemetry without installing anything. The authenticated workstation runs locally after installation.
 
-## Quickstart
+- **Workstation:** replay, finalized collector samples and historical ranges; synchronized measurements, score, threshold, regime and quality.
+- **Cases:** align retained incidents at detector confirmation, compare observed signal deviations, save a review, and export evidence and printable HTML.
+- **Validation:** inspect frozen operating points, held-out results, score coverage and annotated events. An annotated fault onset and an alarm confirmation are separate timestamps.
+- **Registry:** import CSV or Parquet with explicit equipment profiles, verify local artifacts, attach an eligible detector to a collector, and compare saved runs.
 
-Use Python 3.12.16, uv 0.13.13, Node.js 24.14.1 and npm 11.11 for the source build. This example prepares a seeded synthetic model explicitly and requires no industrial data.
+## Install and run
+
+Use the [V1.0.0 wheel](https://github.com/orivstelq/machinarch/releases/tag/v1.0.0) with the [wheel installation guide](docs/install.md#wheel-install), or build from the V1.0.0 source with CPython 3.12, uv, Node.js 24.14.1 and npm 11.11.0.
 
 ```sh
-git clone --branch v0.1.0 https://github.com/orivstelq/machinarch.git
-cd machinarch
 uv sync --locked
 npm --prefix workstation ci
 npm --prefix workstation run build
-uv run --no-sync machinarch doctor
 uv run --no-sync machinarch train synthetic --detector pca
 uv run --no-sync machinarch serve --host 127.0.0.1 --port 8765
 ```
 
-Open `http://127.0.0.1:8765/operations` and paste the credential from the private file named by the CLI. Select **Synthetic process** and the saved **PCA** detector, then choose **Open replay** and **Start**. [Wheel installation without Node.js and advanced workflows](docs/install.md)
+Open `http://127.0.0.1:8765/workstation`. Paste the credential from the private file named by the server. In **Replay**, select **Synthetic process**, the saved **PCA** run and **Test**. Open replay, choose **Unpaced** and start. Open a retained incident in **Cases**, export its evidence, save a review, then choose **Download printable HTML**. Open that file locally and use the browser's Print command. Verify the corresponding bundle with:
 
-## Architecture
+```sh
+uv run --no-sync machinarch incident verify artifacts/streaming/exports/BUNDLE_ID
+```
 
-Normalized telemetry is stored as Parquet and queried with DuckDB. A shared causal feature engine serves the offline scores and streaming replay. FastAPI serves the versioned API, authenticated SSE and the bundled React workstation from the same loopback origin. [Architecture](docs/architecture.md)
+Replace `BUNDLE_ID` with the ID shown under Evidence identity. The report is a readable derivative; the original bundle is the verification input. [Wheel installation without Node.js](docs/install.md#wheel-install) · [Workstation guide](docs/workstation.md)
 
-## Supported detectors
+## Data and architecture
 
-| Detector | Score basis |
+```mermaid
+flowchart LR
+  A[CSV / Parquet] --> B[Profile validation and normalization]
+  B --> C[Local Parquet registry]
+  C --> D[Deterministic replay]
+  E[Loopback HTTP collector] --> F[Finalized event-time records]
+  D --> G[Shared causal scoring and alarm policy]
+  F --> G
+  C --> H[Authenticated workstation]
+  G --> H
+  H --> I[Verified evidence + local review]
+  I --> J[Printable HTML]
+```
+
+DuckDB reads bounded Parquet ranges; SQLite stores collector state and case reviews. FastAPI serves the packaged React workstation, versioned API and replay events on the same loopback origin.
+
+| Input | Supported workflow |
 | --- | --- |
-| Robust MAD | Regime-specific deviations from robust location and scale |
-| EWMA | Causal innovations and deviations from the training anchor |
-| PCA | Reconstruction residuals |
-| Isolation Forest | Mean tree path length |
-| Temporal convolutional autoencoder | Causal reconstruction error over analog telemetry and valve state |
+| Seeded Synthetic compressor | Offline demonstration, replay and collector fixture |
+| UCI MetroPT-3 | Verified historical data, replay and conditional civil-clock comparisons |
+| Profile-bound CSV / Parquet | Import, verify, query; local CLI fitting and scoring with the identical profile |
+| SKAB v1 and NASA C-MAPSS FD002/FD004 | Local benchmark workflows; cycle exceedances for C-MAPSS |
 
-## Benchmark findings
+For a live example, use the [synthetic HTTP collector walkthrough](docs/intake.md). To register a pump or another local asset, follow the [equipment profile and import example](docs/equipment.md). Existing replay and live models require compatible compressor inputs, units and cadence.
 
-Average precision and post-onset event matches below are from the recorded CPU synthetic study. Each synthetic case had four labeled events.
+## Evidence and limitations
 
-| Detector | Original AP | Original matches | Fresh AP | Fresh matches |
-| --- | ---: | ---: | ---: | ---: |
-| Robust MAD | 0.298 | 0/4 | 0.296 | 0/4 |
-| EWMA | 0.338 | 0/4 | 0.337 | 0/4 |
-| PCA | 0.747 | 1/4 | 0.739 | 1/4 |
-| Isolation Forest | 0.318 | 0/4 | 0.308 | 0/4 |
-| TCN, seed 1749 | 0.943 | 2/4 | 0.937 | 2/4 |
+The approved presentation candidate passed 221 Python tests, 9 frontend unit tests, 9 installed-wheel browser tests, one standalone browser test, and two headed Chrome checks. Its 660,116-observation MetroPT-3 replay completed in 78.35 seconds on the verification machine with 2,048 retained chart rows and 34.3 MiB sampled peak JavaScript heap. These are local verification results.
 
-The TCN's high synthetic average precision describes ranking on the simulated process. It does not establish detection reliability on industrial equipment. MetroPT-3 covers one train compressor and contains four documented air-leak intervals. Unresolved clock and endpoint alignment makes authoritative event metrics unavailable. Optional source-local matches are conditional. Observed alarms do not establish false alarms. [Evaluation protocol, all seeds and references](docs/evaluation.md)
+All five accepted CPU detectors reproduced their saved scores, coverage and finalized incidents across 660,116 frozen MetroPT-3 test observations in the recorded parity check. On the original and fresh Synthetic tests, the accepted seed-1749 TCN recorded 2/4 post-onset matches on each (average precision 0.943 and 0.937); PCA recorded 1/4 on each. The **dynamic equipment TCN is experimental and unpromoted**: it recorded 0/4 on both Synthetic tests and 0/2 conditional MetroPT-3 matches. Validation thresholds are frozen before held-out evaluation. [Evaluation protocol](docs/evaluation.md) · [Equipment results](docs/equipment-validation.md) · [Release measurements](docs/release-verification.md)
 
-## Reproducibility
+MetroPT-3 civil-clock alignment is unresolved and unmatched alarms have unknown truth. SKAB's irregular timing and C-MAPSS's engine-cycle axis limit which metrics are available. No real industrial deployment has validated Machinarch. It provides observational analysis, not equipment control, safety responses, failure guarantees or remaining useful life estimates. It is not certified against ISA, ISO or industrial safety standards.
 
-On an Apple M2 MacBook Air, all five CPU detectors reproduced their accepted offline results on **660,116** frozen MetroPT-3 test observations. Each matched **640,028** scores exactly, preserved **20,088** unavailable scores and their reasons, and reproduced finalized incidents. The release verification also checks locked builds, saved artifacts and the exact installed wheel. [Verification](docs/release-verification.md)
+API access requires a local bearer credential; the server checks the exact loopback authority and mutation intent. The browser keeps the credential in tab memory. Local data, model binaries, reviews and reports are not sent to remote services by the application. [Security model](SECURITY.md) · [Known limitations](docs/limitations.md)
 
-## Security and limitations
+## License and attribution
 
-The workstation binds to literal loopback and requires authentication for API access. Machinarch is experimental analytical software. It provides no equipment control, safety certification, failure probability or remaining useful life prediction. [Security reporting](SECURITY.md) · [Known limitations](docs/limitations.md)
-
-## Documentation
-
-- [Install and run](docs/install.md) and [workstation guide](docs/workstation.md)
-- [Telemetry provenance](docs/datasets.md) and [streaming contract](docs/streaming.md)
-- [Changelog](CHANGELOG.md) and [roadmap](docs/roadmap.md)
-
-## License
-
-[Apache-2.0](LICENSE) · [Third-party notices](THIRD_PARTY_NOTICES.md)
+Machinarch is [Apache-2.0](LICENSE); [third-party notices](THIRD_PARTY_NOTICES.md) cover bundled components. MetroPT-3 is credited to Narjes Davari, Bruno Veloso, Rita Ribeiro and Joao Gama, UCI DOI `10.24432/C5VW3R`, under CC BY 4.0. The SKAB publisher declares AGPL-3.0 for the Kaggle v1 dataset; NASA's official C-MAPSS archive does not specify a dataset license. No dataset is bundled. See [data provenance](docs/datasets.md) and [equipment benchmark sources](docs/equipment-validation.md).

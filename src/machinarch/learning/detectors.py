@@ -91,7 +91,7 @@ def _integer(values: Numeric) -> NDArray[np.int64]:
     return values.astype(np.int64)
 
 
-def _tree(values: Numeric, sample_count: int) -> Tree:
+def _tree(values: Numeric, sample_count: int, width: int) -> Tree:
     left, right, feature, counts = (_integer(values[:, i]) for i in (0, 1, 2, 4))
     parents = np.zeros(len(values), dtype=np.int64)
     depths = np.zeros(len(values), dtype=np.int64)
@@ -107,7 +107,7 @@ def _tree(values: Numeric, sample_count: int) -> Tree:
             node < first < len(values)
             and node < last < len(values)
             and first != last
-            and 0 <= feature[node] < len(FEATURES)
+            and 0 <= feature[node] < width
             and counts[first] + counts[last] == counts[node]
         ):
             raise DatasetError("cyclic, invalid, or out-of-range forest children")
@@ -126,7 +126,7 @@ def _tree(values: Numeric, sample_count: int) -> Tree:
     )
 
 
-def forest_state(state: State, trees: int, samples: int) -> list[Tree]:
+def forest_state(state: State, trees: int, samples: int, width: int = len(FEATURES)) -> list[Tree]:
     offsets, nodes = state["offsets"], state["nodes"]
     if offsets.shape != (trees + 1,) or nodes.ndim != 2 or nodes.shape[1] != 5:
         raise DatasetError("unexpected forest array shape")
@@ -136,7 +136,8 @@ def forest_state(state: State, trees: int, samples: int) -> list[Tree]:
     if boundaries[0] != 0 or boundaries[-1] != len(nodes) or (np.diff(boundaries) <= 0).any():
         raise DatasetError("invalid forest tree offsets")
     return [
-        _tree(nodes[a:b], samples) for a, b in zip(boundaries[:-1], boundaries[1:], strict=True)
+        _tree(nodes[a:b], samples, width)
+        for a, b in zip(boundaries[:-1], boundaries[1:], strict=True)
     ]
 
 
@@ -173,6 +174,8 @@ class Model:
     samples: dict[Regime, int]
     tree_count: int
     max_samples: int
+    feature_width: int = len(FEATURES)
+    analog_width: int = len(ANALOG)
     forests: dict[Regime, list[Tree]] = field(init=False)
 
     def __post_init__(self) -> None:
@@ -180,7 +183,10 @@ class Model:
         if self.kind is DetectorId.FOREST:
             self.forests = {
                 regime: forest_state(
-                    state, self.tree_count, min(self.max_samples, self.samples[regime])
+                    state,
+                    self.tree_count,
+                    min(self.max_samples, self.samples[regime]),
+                    self.feature_width,
                 )
                 for regime, state in self.state.items()
             }
@@ -216,7 +222,7 @@ class Model:
             contributions = error**2
             return contributions.sum(axis=1), contributions
         if self.kind is DetectorId.EWMA:
-            level = np.abs(x[:, : len(ANALOG)])
+            level = np.abs(x[:, : self.analog_width])
             innovation = np.abs((residuals - p["innovation_center"]) / p["innovation_scale"])
             contributions = np.maximum(innovation, 0.5 * level)
         else:
@@ -270,7 +276,7 @@ def _fit_forest(values: Numeric, protocol: Protocol, seed: int) -> State:
         "offsets": np.cumsum([0, *(len(item) for item in trees)], dtype=np.float64),
         "nodes": np.concatenate(trees),
     }
-    decoded = forest_state(state, protocol.forest_trees, int(native.max_samples_))
+    decoded = forest_state(state, protocol.forest_trees, int(native.max_samples_), values.shape[1])
     rng = np.random.default_rng(seed)
     probes = np.concatenate(
         [values[:128], np.zeros((1, values.shape[1])), rng.normal(size=(64, values.shape[1]))]
@@ -288,6 +294,10 @@ def fit(
     kind: DetectorId,
     training: dict[Regime, tuple[Numeric, Numeric]],
     protocol: Protocol,
+    *,
+    feature_width: int = len(FEATURES),
+    analog_width: int = len(ANALOG),
+    retain_residual_dimension: bool = False,
 ) -> Model:
     if kind is DetectorId.TCN:
         raise DatasetError("the temporal detector requires sequence training")
@@ -308,7 +318,10 @@ def fit(
         if kind is DetectorId.PCA:
             center, scale = x.mean(axis=0), np.maximum(x.std(axis=0), SCALE_FLOOR)
             pca = PCA(
-                n_components=min(protocol.pca_components, len(x), x.shape[1]), svd_solver="full"
+                n_components=min(
+                    protocol.pca_components, len(x), x.shape[1] - retain_residual_dimension
+                ),
+                svd_solver="full",
             )
             pca.fit((x - center) / scale)
             state[regime] = {
@@ -326,5 +339,12 @@ def fit(
                     innovation_center=innovation, innovation_scale=innovation_scale
                 )
     return Model(
-        kind, protocol.seed, state, samples, protocol.forest_trees, protocol.forest_samples
+        kind,
+        protocol.seed,
+        state,
+        samples,
+        protocol.forest_trees,
+        protocol.forest_samples,
+        feature_width,
+        analog_width,
     )

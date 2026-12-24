@@ -17,7 +17,7 @@ async function connect(page: Page, path = '/operations') {
   await expect(page.getByRole('heading', { level: 1, name: 'Connect to the local engine' })).toHaveCount(0);
 }
 
-const paths = ['/operations', '/telemetry', '/incidents', '/evaluation', '/experiments'];
+const paths = ['/workstation', '/cases', '/validation', '/registry', '/operations', '/telemetry', '/incidents', '/evaluation', '/experiments'];
 
 test.afterEach(async ({ request }) => {
   const headers = { Authorization: 'Bearer ' + await credential(), 'X-Machinarch-Intent': 'control' };
@@ -39,11 +39,16 @@ test('public shell, protected API and a strict same-origin policy', async ({ pag
     expect(await response.text()).not.toContain(await credential());
   }
   expect((await request.get('/api/v1/info')).status()).toBe(401);
+  expect((await request.post('/api/v1/equipment/import', { data: Buffer.from('invalid') })).status()).toBe(401);
   expect((await request.get('/operations', { headers: { Host: 'example.com' } })).status()).toBe(421);
   expect((await request.get('/operations', { headers: { Origin: 'https://example.com' } })).status()).toBe(403);
   const token = await credential();
   expect((await request.post('/api/v1/replay/sessions', { headers: { Authorization: 'Bearer ' + token },
     data: { dataset: 'synthetic' } })).status()).toBe(403);
+  expect((await request.post('/api/v1/equipment/import', { headers: {
+    Authorization: 'Bearer ' + token, 'X-Machinarch-Intent': 'control',
+    'Content-Type': 'application/octet-stream', Origin: 'https://example.com',
+  }, data: Buffer.from('invalid') })).status()).toBe(403);
   expect((await request.get('/workstation-assets/%2e%2e%2fcredentials/session/private')).ok()).toBe(false);
   expect((await request.get('/workstation-assets/manifest.json')).status()).toBe(404);
   await page.goto('/operations');
@@ -67,7 +72,7 @@ test('real replay controls, one stream across routes, seek failure and model swi
   await connect(page);
   await page.getByRole('combobox', { name: 'Dataset', exact: true }).selectOption('synthetic');
   const model = page.getByRole('combobox', { name: 'Saved detector', exact: true });
-  await expect(model.locator('option').first()).not.toHaveText('No saved detector');
+  await expect(model.locator('option').filter({ hasText: /^PCA/ })).toBeAttached();
   const options = await model.locator('option').allTextContents();
   await model.selectOption({ label: options.find(x => x.startsWith('PCA'))! });
   await page.getByRole('button', { name: 'Open replay' }).click();
@@ -75,9 +80,9 @@ test('real replay controls, one stream across routes, seek failure and model swi
   await page.getByRole('button', { name: 'Step', exact: true }).click();
   await expect(page.getByText('Position 1 · generation 1')).toBeVisible();
   await expect.poll(() => streams).toBe(1);
-  await page.getByRole('link', { name: 'Telemetry' }).click();
-  await expect(page).toHaveURL(/\/telemetry$/);
-  await page.getByRole('link', { name: 'Operations' }).click();
+  await page.getByRole('link', { name: 'Registry', exact: true }).click();
+  await expect(page).toHaveURL(/\/registry$/);
+  await page.getByRole('link', { name: 'Workstation', exact: true }).click();
   await expect(page.getByText('Position 1 · generation 1')).toBeVisible();
   expect(streams).toBe(1);
   await page.getByLabel('Replay position').fill('2000000');
@@ -117,20 +122,50 @@ test('responsive keyboard navigation and saved experiments', async ({ page }) =>
   await page.setViewportSize({ width: 390, height: 860 });
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await connect(page, '/experiments');
-  await expect(page.getByRole('table', { name: 'Saved run inventory' })).toBeVisible();
-  await expect(page.getByRole('heading', { name: 'Run details' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Saved experiment runs' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Run comparison' })).toBeVisible();
   await page.keyboard.press('Tab');
   const focused = await page.evaluate(() => document.activeElement?.matches(':focus-visible'));
   expect(focused).toBe(true);
-  for (const [route, title] of [['telemetry', 'Telemetry'], ['incidents', 'Incidents'], ['evaluation', 'Evaluation']]) {
+  for (const [route, title] of [['workstation', 'Workstation'], ['cases', 'Cases'], ['validation', 'Validation']]) {
     await page.getByRole('link', { name: title, exact: true }).click();
     await expect(page).toHaveURL(new RegExp('/' + route + '$'));
     await expect(page.getByRole('heading', { name: title, exact: true, level: 1 })).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(391);
   }
+  await page.getByRole('button', { name: 'Accepted comparisons' }).click();
   await expect(page.getByText(/authoritative event accuracy is unavailable/)).toBeVisible();
   await page.getByRole('button', { name: 'Fresh synthetic holdout' }).click();
   await expect(page.getByText(/seed 91027/)).toBeVisible();
+});
+
+test('imports an equipment file and opens verified historical signals', async ({ page }) => {
+  await connect(page, '/registry');
+  await page.getByLabel('Dataset identifier').fill('browser-pump');
+  await page.getByLabel('Source provenance').fill('Generated browser acceptance fixture');
+  await page.getByLabel('Equipment profile JSON').fill(JSON.stringify({
+    schema_version: 1, equipment_id: 'pump', display_name: 'Browser pump',
+    clock: { column: 'time', basis: 'offset' }, cadence_s: 1, gap_factor: 1.5,
+    channels: [{ name: 'pressure', column: 'bar', unit: 'bar', kind: 'analog', subsystem: 'pump' }],
+    model_inputs: ['pressure'],
+  }));
+  await page.locator('input[type=file]').setInputFiles({
+    name: 'pump.csv', mimeType: 'text/csv',
+    buffer: Buffer.from('time,bar\n2025-01-01T00:00:00Z,4.2\n2025-01-01T00:00:01Z,4.4\n'),
+  });
+  await page.getByRole('button', { name: 'Import and verify' }).click();
+  await expect(page.getByText('Verified 2 observations.')).toBeVisible();
+  await page.getByRole('link', { name: 'Open historical range' }).click();
+  let deliver!: () => void;
+  const waitForLoading = new Promise<void>(resolve => { deliver = resolve; });
+  await page.route('**/api/v1/equipment/assets/browser-pump/samples?*', async route => {
+    await waitForLoading;
+    await route.continue();
+  });
+  await page.getByRole('button', { name: 'Query local telemetry' }).click();
+  await expect(page.getByText('Verifying and reading telemetry…')).toBeVisible();
+  deliver();
+  await expect(page.locator('[data-retained="2"]')).toBeVisible();
 });
 
 test('recovers an expired event cursor while preserving actual retained incidents', async ({ page, request }) => {
@@ -145,7 +180,7 @@ test('recovers an expired event cursor while preserving actual retained incident
   await connect(page);
   await page.getByRole('combobox', { name: 'Dataset', exact: true }).selectOption('synthetic');
   const model = page.getByRole('combobox', { name: 'Saved detector', exact: true });
-  await expect(model.locator('option').first()).not.toHaveText('No saved detector');
+  await expect(model.locator('option').filter({ hasText: /^PCA/ })).toBeAttached();
   const options = await model.locator('option').allTextContents();
   await model.selectOption({ label: options.find(x => x.startsWith('PCA'))! });
   await page.getByRole('button', { name: 'Open replay' }).click();
@@ -159,12 +194,12 @@ test('recovers an expired event cursor while preserving actual retained incident
   await expect(page.getByText(/Stream history expired or changed generation/)).toBeVisible();
   await expect(page.getByText('Position 4,800 · generation 1')).toBeVisible();
   const remote = await (await request.get(path + '/incidents', { headers })).json();
-  await page.getByRole('link', { name: 'Incidents', exact: true }).click();
-  await expect(page.getByText(remote.total_retained + ' / 128')).toBeVisible();
+  await page.getByRole('link', { name: 'Cases', exact: true }).click();
+  await expect(page.locator('.case-queue button[aria-pressed]').filter({ hasText: /^#/ })).toHaveCount(remote.total_retained);
   if (remote.items.length) {
     await page.getByRole('button', { name: 'Export evidence' }).click();
     await expect(page.getByText('Evidence exported')).toBeVisible();
-    await expect(page.getByText(/machinarch incident verify/)).toBeVisible();
+    await expect(page.getByText('Saved review', { exact: true })).toBeVisible();
   }
   expect(streams).toBeGreaterThanOrEqual(2);
 });

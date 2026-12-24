@@ -4,9 +4,9 @@ from dataclasses import dataclass
 from itertools import islice
 from pathlib import Path
 from time import perf_counter
-from typing import Literal
+from typing import Annotated, Literal
 
-from pydantic import JsonValue, TypeAdapter
+from pydantic import Field, JsonValue, TypeAdapter
 
 from machinarch.learning import runs as classical
 from machinarch.learning.artifacts import Artifact, fingerprints, load
@@ -35,6 +35,7 @@ DEFAULT_RUNS = {
 MAX_REGISTRY_ENTRIES = 256
 SERVICE_DETECTORS = (*CLASSICAL, DetectorId.TCN)
 PartitionName = Literal["train", "validation", "test"]
+RunId = Annotated[str, Field(pattern=r"^[0-9a-f]{32}$")]
 
 
 @dataclass(frozen=True)
@@ -203,6 +204,7 @@ class Registry:
                 "bytes": meta.artifact_bytes,
                 "threshold": neural._calibration(folder).threshold,
                 "latency_ms": dict(meta.latency_ms),
+                "calibration": neural._calibration(folder).detail,
             }
             identity: dict[str, JsonValue] = {
                 "dataset": meta.dataset,
@@ -240,6 +242,7 @@ class Registry:
                     "bytes": record.model_bytes[kind.value],
                     "threshold": controls.thresholds[kind.value],
                     "fit_seconds": record.fit_seconds_by_detector.get(kind.value),
+                    "calibration": controls.details.get(kind.value),
                 }
             identity = {
                 "dataset": record.dataset,

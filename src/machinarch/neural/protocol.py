@@ -31,6 +31,23 @@ class Architecture(Manifest):
     parameter_limit: Literal[200000]
 
 
+class DynamicArchitecture(Manifest):
+    inputs: Annotated[int, Field(ge=1, le=64)]
+    outputs: Annotated[int, Field(ge=1, le=64)]
+    window: Literal[12] = 12
+    hidden: Literal[24] = 24
+    latent: Literal[8] = 8
+    kernel: Literal[3] = 3
+    dilations: tuple[Literal[1], Literal[2], Literal[1]] = (1, 2, 1)
+    parameter_limit: Literal[200000] = 200000
+
+    @model_validator(mode="after")
+    def matching_channels(self) -> "DynamicArchitecture":
+        if self.inputs != self.outputs:
+            raise ValueError("equipment TCN reconstructs all configured inputs")
+        return self
+
+
 class Holdout(Manifest):
     id: Literal["synthetic-process-v1-seed-91027"]
     seed: Literal[91027]

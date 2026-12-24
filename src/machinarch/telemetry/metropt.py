@@ -92,6 +92,11 @@ def clock_seconds(source: str, zone: tzinfo | None = None, ambiguity: Ambiguity 
     civil = datetime.fromisoformat(source)
     if zone is None:
         return (civil - EPOCH) // timedelta(seconds=1)
+    return (localize(civil, zone, ambiguity).replace(tzinfo=None) - EPOCH) // timedelta(seconds=1)
+
+
+def localize(civil: datetime, zone: tzinfo, ambiguity: Ambiguity) -> datetime:
+    """Resolve a naive civil time against an explicitly selected timezone."""
     candidates = set()
     for fold in (0, 1):
         aware = civil.replace(tzinfo=zone, fold=fold).astimezone(UTC)
@@ -101,8 +106,7 @@ def clock_seconds(source: str, zone: tzinfo | None = None, ambiguity: Ambiguity 
         raise DatasetError("nonexistent local clock time under the timezone assumption")
     if len(candidates) > 1 and ambiguity == "reject":
         raise DatasetError("ambiguous local clock time under the timezone assumption")
-    resolved = max(candidates) if ambiguity == "later" else min(candidates)
-    return (resolved.replace(tzinfo=None) - EPOCH) // timedelta(seconds=1)
+    return max(candidates) if ambiguity == "later" else min(candidates)
 
 
 def to_sample(

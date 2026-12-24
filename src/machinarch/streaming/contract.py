@@ -59,7 +59,34 @@ class IncidentUpdate(IncidentRecord):
     generation: int
 
 
+class ChannelCoverage(Manifest):
+    reported_rows: int
+    unreported_rows: int
+    valid_rows: int
+    missing_rows: int
+    invalid_rows: int
+    invalid_by_reason: dict[str, int]
+
+
+class QualityWindowReport(Manifest):
+    capacity_rows: int
+    observed_rows: int
+    first_position: int | None
+    last_position: int | None
+    first_source_row: int | None
+    last_source_row: int | None
+    first_clock_s: int | None
+    last_clock_s: int | None
+    scored_rows: int
+    unscored_rows: int
+    score_unavailable_reasons: dict[str, int]
+    regime_rows: dict[str, int]
+    gap_boundaries: int
+    channels: dict[str, ChannelCoverage]
+
+
 class SessionState(Manifest):
+    quality_window: QualityWindowReport | None = None
     id: Identity
     dataset: DatasetKind
     run: Identity
@@ -90,7 +117,7 @@ class IncidentPage(Manifest):
 class ExportReceipt(Manifest):
     bundle: Identity
     rows: int
-    version: Literal[1]
+    version: Literal[2]
 
 
 class EventEnvelope(Manifest):

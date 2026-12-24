@@ -799,10 +799,1176 @@
           }
         }
       }
+    },
+    "/api/v1/intake/monitor": {
+      "get": {
+        "summary": "Monitor Status",
+        "operationId": "monitor_status_api_v1_intake_monitor_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/MonitorStatus"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "title": "Response Monitor Status Api V1 Intake Monitor Get"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "summary": "Monitor Attach",
+        "operationId": "monitor_attach_api_v1_intake_monitor_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MonitorRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MonitorStatus"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "summary": "Monitor Detach",
+        "operationId": "monitor_detach_api_v1_intake_monitor_delete",
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          }
+        }
+      }
+    },
+    "/api/v1/intake/devices": {
+      "get": {
+        "summary": "Devices",
+        "operationId": "devices_api_v1_intake_devices_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DevicePage"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "summary": "Register",
+        "operationId": "register_api_v1_intake_devices_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DeviceProfile"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeviceState"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/intake/devices/{identity}/samples": {
+      "get": {
+        "summary": "History",
+        "operationId": "history_api_v1_intake_devices__identity__samples_get",
+        "parameters": [
+          {
+            "name": "identity",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9_-]{0,39}$",
+              "title": "Identity"
+            }
+          },
+          {
+            "name": "after_ms",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "maximum": 4102444800000,
+                  "minimum": 0
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "After Ms"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 128,
+              "minimum": 1,
+              "default": 48,
+              "title": "Limit"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/History"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "summary": "Append",
+        "operationId": "append_api_v1_intake_devices__identity__samples_post",
+        "parameters": [
+          {
+            "name": "identity",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9_-]{0,39}$",
+              "title": "Identity"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Batch"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WriteReceipt"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/intake/devices/{identity}/flush": {
+      "post": {
+        "summary": "Flush",
+        "operationId": "flush_api_v1_intake_devices__identity__flush_post",
+        "parameters": [
+          {
+            "name": "identity",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9_-]{0,39}$",
+              "title": "Identity"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Flush"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WriteReceipt"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/incident-reviews": {
+      "get": {
+        "summary": "List Reviews",
+        "operationId": "list_reviews_api_v1_incident_reviews_get",
+        "parameters": [
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 32,
+              "minimum": 0,
+              "default": 0,
+              "title": "Offset"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 8,
+              "minimum": 1,
+              "default": 4,
+              "title": "Limit"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReviewPage"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/incident-reviews/{bundle}": {
+      "get": {
+        "summary": "Get Review",
+        "operationId": "get_review_api_v1_incident_reviews__bundle__get",
+        "parameters": [
+          {
+            "name": "bundle",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{32}$",
+              "title": "Bundle"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SavedReview"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "summary": "Update Review",
+        "operationId": "update_review_api_v1_incident_reviews__bundle__post",
+        "parameters": [
+          {
+            "name": "bundle",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{32}$",
+              "title": "Bundle"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReviewUpdate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SavedReview"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/incident-reviews/{bundle}/report": {
+      "get": {
+        "summary": "Report",
+        "operationId": "report_api_v1_incident_reviews__bundle__report_get",
+        "parameters": [
+          {
+            "name": "bundle",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{32}$",
+              "title": "Bundle"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "text/html": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/equipment/assets": {
+      "get": {
+        "summary": "Assets",
+        "operationId": "assets_api_v1_equipment_assets_get",
+        "parameters": [
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 256,
+              "minimum": 0,
+              "default": 0,
+              "title": "Offset"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LocalAssetPage"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/equipment/presets/{preset}": {
+      "get": {
+        "summary": "Preset",
+        "operationId": "preset_api_v1_equipment_presets__preset__get",
+        "parameters": [
+          {
+            "name": "preset",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Preset"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EquipmentProfile"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/equipment/assets/{identity}": {
+      "get": {
+        "summary": "Asset",
+        "operationId": "asset_api_v1_equipment_assets__identity__get",
+        "parameters": [
+          {
+            "name": "identity",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "maxLength": 64,
+              "pattern": "^[a-z][a-z0-9]*(?:[._-][a-z0-9]+)*$",
+              "title": "Identity"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LocalAsset"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/equipment/assets/{identity}/samples": {
+      "get": {
+        "summary": "Local Samples",
+        "operationId": "local_samples_api_v1_equipment_assets__identity__samples_get",
+        "parameters": [
+          {
+            "name": "identity",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "maxLength": 64,
+              "pattern": "^[a-z][a-z0-9]*(?:[._-][a-z0-9]+)*$",
+              "title": "Identity"
+            }
+          },
+          {
+            "name": "start",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "maxLength": 40,
+              "title": "Start"
+            }
+          },
+          {
+            "name": "end",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "maxLength": 40,
+              "title": "End"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 1000,
+              "minimum": 1,
+              "default": 512,
+              "title": "Limit"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Local Samples Api V1 Equipment Assets  Identity  Samples Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/equipment/assets/{identity}/verify": {
+      "post": {
+        "summary": "Verify Asset",
+        "operationId": "verify_asset_api_v1_equipment_assets__identity__verify_post",
+        "parameters": [
+          {
+            "name": "identity",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "maxLength": 64,
+              "pattern": "^[a-z][a-z0-9]*(?:[._-][a-z0-9]+)*$",
+              "title": "Identity"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LocalAsset"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/equipment/import": {
+      "post": {
+        "summary": "Upload",
+        "operationId": "upload_api_v1_equipment_import_post",
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LocalAsset"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/equipment/benchmarks": {
+      "get": {
+        "summary": "Benchmark List",
+        "operationId": "benchmark_list_api_v1_equipment_benchmarks_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ReportLabel"
+                  },
+                  "type": "array",
+                  "title": "Response Benchmark List Api V1 Equipment Benchmarks Get"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/equipment/benchmarks/{identity}": {
+      "get": {
+        "summary": "Benchmark",
+        "operationId": "benchmark_api_v1_equipment_benchmarks__identity__get",
+        "parameters": [
+          {
+            "name": "identity",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "enum": [
+                "synthetic",
+                "metropt3",
+                "skab",
+                "fd002",
+                "fd004"
+              ],
+              "type": "string",
+              "title": "Identity"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Benchmark"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/equipment/recommendation/{dataset}": {
+      "get": {
+        "summary": "Recommendation",
+        "operationId": "recommendation_api_v1_equipment_recommendation__dataset__get",
+        "parameters": [
+          {
+            "name": "dataset",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "enum": [
+                "metropt3",
+                "synthetic"
+              ],
+              "type": "string",
+              "title": "Dataset"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/Recommendation"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "title": "Response Recommendation Api V1 Equipment Recommendation  Dataset  Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/equipment/event-clocks/{dataset}": {
+      "get": {
+        "summary": "Event Clocks",
+        "operationId": "event_clocks_api_v1_equipment_event_clocks__dataset__get",
+        "parameters": [
+          {
+            "name": "dataset",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "enum": [
+                "metropt3",
+                "synthetic"
+              ],
+              "type": "string",
+              "title": "Dataset"
+            }
+          },
+          {
+            "name": "partition",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "enum": [
+                "validation",
+                "test"
+              ],
+              "type": "string",
+              "title": "Partition"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": {
+                    "type": "integer"
+                  },
+                  "title": "Response Event Clocks Api V1 Equipment Event Clocks  Dataset  Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/cases/replay/{identity}/{incident}": {
+      "get": {
+        "summary": "Replay Context",
+        "operationId": "replay_context_api_v1_cases_replay__identity___incident__get",
+        "parameters": [
+          {
+            "name": "identity",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{32}$",
+              "title": "Identity"
+            }
+          },
+          {
+            "name": "incident",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "title": "Incident"
+            }
+          },
+          {
+            "name": "generation",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "title": "Generation"
+            }
+          },
+          {
+            "name": "before",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 1800,
+              "minimum": 0,
+              "default": 1800,
+              "title": "Before"
+            }
+          },
+          {
+            "name": "after",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 1800,
+              "minimum": 0,
+              "default": 900,
+              "title": "After"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CaseContext"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/cases/saved/{bundle}": {
+      "get": {
+        "summary": "Saved Context",
+        "operationId": "saved_context_api_v1_cases_saved__bundle__get",
+        "parameters": [
+          {
+            "name": "bundle",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{32}$",
+              "title": "Bundle"
+            }
+          },
+          {
+            "name": "before",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 1800,
+              "minimum": 0,
+              "default": 1800,
+              "title": "Before"
+            }
+          },
+          {
+            "name": "after",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 1800,
+              "minimum": 0,
+              "default": 900,
+              "title": "After"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CaseContext"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
     "schemas": {
+      "Alarm": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "confirmed",
+              "closing",
+              "finalized"
+            ],
+            "title": "State"
+          },
+          "start": {
+            "type": "integer",
+            "title": "Start"
+          },
+          "end": {
+            "type": "integer",
+            "title": "End"
+          },
+          "segment": {
+            "type": "integer",
+            "title": "Segment"
+          },
+          "first_row": {
+            "type": "integer",
+            "title": "First Row"
+          },
+          "last_row": {
+            "type": "integer",
+            "title": "Last Row"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "state",
+          "start",
+          "end",
+          "segment",
+          "first_row",
+          "last_row"
+        ],
+        "title": "Alarm"
+      },
+      "Batch": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/Sample"
+            },
+            "type": "array",
+            "maxItems": 16,
+            "minItems": 1,
+            "title": "Items"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "title": "Batch"
+      },
+      "Benchmark": {
+        "properties": {
+          "fit": {
+            "$ref": "#/components/schemas/TrainingReport"
+          },
+          "scores": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/JsonValue"
+            },
+            "type": "object",
+            "title": "Scores"
+          },
+          "performance": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/JsonValue"
+            },
+            "type": "object",
+            "title": "Performance"
+          },
+          "peak_rss_bytes": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Peak Rss Bytes"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "fit",
+          "scores",
+          "performance",
+          "peak_rss_bytes"
+        ],
+        "title": "Benchmark"
+      },
       "BenchmarkPage": {
         "properties": {
           "run_ids": {
@@ -848,6 +2014,284 @@
         ],
         "title": "BenchmarkReport"
       },
+      "Binding": {
+        "properties": {
+          "device": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_-]{0,39}$",
+            "title": "Device"
+          },
+          "dataset": {
+            "type": "string",
+            "enum": [
+              "metropt3",
+              "synthetic"
+            ],
+            "title": "Dataset"
+          },
+          "run": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9a-f]{32}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Run"
+          },
+          "detector": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DetectorId"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "run_manifest_sha256": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$",
+            "title": "Run Manifest Sha256"
+          },
+          "model_sha256": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$",
+            "title": "Model Sha256"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "device",
+          "dataset",
+          "run_manifest_sha256",
+          "model_sha256"
+        ],
+        "title": "Binding"
+      },
+      "CaseContext": {
+        "properties": {
+          "dataset": {
+            "type": "string",
+            "enum": [
+              "metropt3",
+              "synthetic"
+            ],
+            "title": "Dataset"
+          },
+          "detector": {
+            "$ref": "#/components/schemas/DetectorId"
+          },
+          "run": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{32}$",
+            "title": "Run"
+          },
+          "onset": {
+            "type": "integer",
+            "title": "Onset"
+          },
+          "end": {
+            "type": "integer",
+            "title": "End"
+          },
+          "basis": {
+            "type": "string",
+            "enum": [
+              "reconstructed",
+              "verified_bundle"
+            ],
+            "title": "Basis"
+          },
+          "truncated": {
+            "type": "boolean",
+            "title": "Truncated"
+          },
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/CaseSample"
+            },
+            "type": "array",
+            "title": "Rows"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "dataset",
+          "detector",
+          "run",
+          "onset",
+          "end",
+          "basis",
+          "truncated",
+          "rows"
+        ],
+        "title": "CaseContext"
+      },
+      "CaseSample": {
+        "properties": {
+          "position": {
+            "type": "integer",
+            "title": "Position"
+          },
+          "clock_s": {
+            "type": "integer",
+            "title": "Clock S"
+          },
+          "source_timestamp": {
+            "type": "string",
+            "title": "Source Timestamp"
+          },
+          "source_row": {
+            "type": "integer",
+            "title": "Source Row"
+          },
+          "measurements": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "type": "object",
+            "title": "Measurements"
+          },
+          "quality_codes": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "type": "object",
+            "title": "Quality Codes"
+          },
+          "regime": {
+            "type": "string",
+            "title": "Regime"
+          },
+          "flatline_mask": {
+            "type": "integer",
+            "title": "Flatline Mask"
+          },
+          "gap": {
+            "type": "boolean",
+            "title": "Gap"
+          },
+          "score": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Score"
+          },
+          "threshold": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Threshold"
+          },
+          "score_unavailable_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Score Unavailable Reason"
+          },
+          "attribution": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "number"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Attribution"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "position",
+          "clock_s",
+          "source_timestamp",
+          "source_row",
+          "measurements",
+          "quality_codes",
+          "regime",
+          "flatline_mask",
+          "gap",
+          "score",
+          "threshold",
+          "score_unavailable_reason",
+          "attribution"
+        ],
+        "title": "CaseSample"
+      },
+      "ChannelCoverage": {
+        "properties": {
+          "reported_rows": {
+            "type": "integer",
+            "title": "Reported Rows"
+          },
+          "unreported_rows": {
+            "type": "integer",
+            "title": "Unreported Rows"
+          },
+          "valid_rows": {
+            "type": "integer",
+            "title": "Valid Rows"
+          },
+          "missing_rows": {
+            "type": "integer",
+            "title": "Missing Rows"
+          },
+          "invalid_rows": {
+            "type": "integer",
+            "title": "Invalid Rows"
+          },
+          "invalid_by_reason": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "type": "object",
+            "title": "Invalid By Reason"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "reported_rows",
+          "unreported_rows",
+          "valid_rows",
+          "missing_rows",
+          "invalid_rows",
+          "invalid_by_reason"
+        ],
+        "title": "ChannelCoverage"
+      },
       "ChannelInfo": {
         "properties": {
           "name": {
@@ -880,6 +2324,115 @@
           "kind"
         ],
         "title": "ChannelInfo"
+      },
+      "ChannelSpec": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 64,
+            "pattern": "^[a-z][a-z0-9]*(?:[._-][a-z0-9]+)*$",
+            "title": "Name"
+          },
+          "unit": {
+            "type": "string",
+            "maxLength": 128,
+            "minLength": 1,
+            "pattern": "^[^\\x00-\\x1f\\x7f]+$",
+            "title": "Unit"
+          },
+          "subsystem": {
+            "type": "string",
+            "maxLength": 64,
+            "pattern": "^[a-z][a-z0-9]*(?:[._-][a-z0-9]+)*$",
+            "title": "Subsystem"
+          },
+          "column": {
+            "type": "string",
+            "maxLength": 128,
+            "minLength": 1,
+            "pattern": "^[^\\x00-\\x1f\\x7f]+$",
+            "title": "Column"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "analog",
+              "digital"
+            ],
+            "title": "Kind"
+          },
+          "physical_range": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PhysicalRange"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "name",
+          "unit",
+          "subsystem",
+          "column",
+          "kind"
+        ],
+        "title": "ChannelSpec"
+      },
+      "ClockPolicy": {
+        "properties": {
+          "column": {
+            "type": "string",
+            "maxLength": 128,
+            "minLength": 1,
+            "pattern": "^[^\\x00-\\x1f\\x7f]+$",
+            "title": "Column"
+          },
+          "basis": {
+            "type": "string",
+            "enum": [
+              "offset",
+              "civil",
+              "zoned"
+            ],
+            "title": "Basis"
+          },
+          "timezone": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 128,
+                "minLength": 1,
+                "pattern": "^[^\\x00-\\x1f\\x7f]+$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Timezone"
+          },
+          "ambiguity": {
+            "type": "string",
+            "enum": [
+              "reject",
+              "earlier",
+              "later"
+            ],
+            "title": "Ambiguity",
+            "default": "reject"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "column",
+          "basis"
+        ],
+        "title": "ClockPolicy"
       },
       "Control": {
         "properties": {
@@ -1172,6 +2725,206 @@
         ],
         "title": "DatasetPage"
       },
+      "DetectorId": {
+        "type": "string",
+        "enum": [
+          "mad",
+          "ewma",
+          "pca",
+          "isolation-forest",
+          "constant",
+          "seeded-random",
+          "tcn-autoencoder"
+        ],
+        "title": "DetectorId"
+      },
+      "DevicePage": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/DeviceState"
+            },
+            "type": "array",
+            "title": "Items"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "title": "DevicePage"
+      },
+      "DeviceProfile": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_-]{0,39}$",
+            "title": "Id"
+          },
+          "source": {
+            "type": "string",
+            "enum": [
+              "synthetic",
+              "collector"
+            ],
+            "title": "Source"
+          },
+          "cadence_ms": {
+            "type": "integer",
+            "maximum": 3600000.0,
+            "minimum": 100.0,
+            "title": "Cadence Ms"
+          },
+          "lateness_ms": {
+            "type": "integer",
+            "maximum": 3600000.0,
+            "minimum": 0.0,
+            "title": "Lateness Ms",
+            "default": 5000
+          },
+          "flatline_after": {
+            "type": "integer",
+            "maximum": 4096.0,
+            "minimum": 2.0,
+            "title": "Flatline After",
+            "default": 10
+          },
+          "signals": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/Signal"
+            },
+            "type": "object",
+            "maxProperties": 15,
+            "minProperties": 1,
+            "title": "Signals"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "source",
+          "cadence_ms",
+          "signals"
+        ],
+        "title": "DeviceProfile"
+      },
+      "DeviceState": {
+        "properties": {
+          "profile": {
+            "$ref": "#/components/schemas/DeviceProfile"
+          },
+          "revision": {
+            "type": "integer",
+            "maximum": 200000.0,
+            "minimum": 0.0,
+            "title": "Revision"
+          },
+          "high_ms": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 4102444800000.0,
+                "minimum": 946684800000.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "High Ms"
+          },
+          "watermark_ms": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Watermark Ms"
+          },
+          "last_ms": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 4102444800000.0,
+                "minimum": 946684800000.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Ms"
+          },
+          "pending": {
+            "type": "integer",
+            "title": "Pending"
+          },
+          "finalized": {
+            "type": "integer",
+            "title": "Finalized"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "profile",
+          "revision",
+          "high_ms",
+          "watermark_ms",
+          "last_ms",
+          "pending",
+          "finalized"
+        ],
+        "title": "DeviceState"
+      },
+      "Difference": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 64,
+            "pattern": "^[a-z][a-z0-9]*(?:[._-][a-z0-9]+)*$",
+            "title": "Name"
+          },
+          "unit": {
+            "type": "string",
+            "maxLength": 128,
+            "minLength": 1,
+            "pattern": "^[^\\x00-\\x1f\\x7f]+$",
+            "title": "Unit"
+          },
+          "subsystem": {
+            "type": "string",
+            "maxLength": 64,
+            "pattern": "^[a-z][a-z0-9]*(?:[._-][a-z0-9]+)*$",
+            "title": "Subsystem"
+          },
+          "left": {
+            "type": "string",
+            "maxLength": 64,
+            "pattern": "^[a-z][a-z0-9]*(?:[._-][a-z0-9]+)*$",
+            "title": "Left"
+          },
+          "right": {
+            "type": "string",
+            "maxLength": 64,
+            "pattern": "^[a-z][a-z0-9]*(?:[._-][a-z0-9]+)*$",
+            "title": "Right"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "name",
+          "unit",
+          "subsystem",
+          "left",
+          "right"
+        ],
+        "title": "Difference"
+      },
       "EngineInfo": {
         "properties": {
           "api_version": {
@@ -1212,6 +2965,119 @@
         ],
         "title": "EngineInfo"
       },
+      "EquipmentProfile": {
+        "properties": {
+          "schema_version": {
+            "type": "integer",
+            "const": 1,
+            "title": "Schema Version"
+          },
+          "equipment_id": {
+            "type": "string",
+            "maxLength": 64,
+            "pattern": "^[a-z][a-z0-9]*(?:[._-][a-z0-9]+)*$",
+            "title": "Equipment Id"
+          },
+          "display_name": {
+            "type": "string",
+            "maxLength": 128,
+            "minLength": 1,
+            "pattern": "^[^\\x00-\\x1f\\x7f]+$",
+            "title": "Display Name"
+          },
+          "clock": {
+            "$ref": "#/components/schemas/ClockPolicy"
+          },
+          "cadence_s": {
+            "type": "number",
+            "maximum": 86400.0,
+            "minimum": 1e-06,
+            "title": "Cadence S"
+          },
+          "gap_factor": {
+            "type": "number",
+            "maximum": 100.0,
+            "exclusiveMinimum": 1.0,
+            "title": "Gap Factor"
+          },
+          "missing_policy": {
+            "type": "string",
+            "enum": [
+              "flag",
+              "reject"
+            ],
+            "title": "Missing Policy",
+            "default": "flag"
+          },
+          "gap_policy": {
+            "type": "string",
+            "enum": [
+              "flag",
+              "reject"
+            ],
+            "title": "Gap Policy",
+            "default": "flag"
+          },
+          "flatline_after": {
+            "type": "integer",
+            "maximum": 100000.0,
+            "minimum": 2.0,
+            "title": "Flatline After",
+            "default": 60
+          },
+          "channels": {
+            "items": {
+              "$ref": "#/components/schemas/ChannelSpec"
+            },
+            "type": "array",
+            "maxItems": 64,
+            "minItems": 1,
+            "title": "Channels"
+          },
+          "derived": {
+            "items": {
+              "$ref": "#/components/schemas/Difference"
+            },
+            "type": "array",
+            "maxItems": 64,
+            "title": "Derived",
+            "default": []
+          },
+          "regimes": {
+            "items": {
+              "$ref": "#/components/schemas/RegimeRule"
+            },
+            "type": "array",
+            "maxItems": 16,
+            "title": "Regimes",
+            "default": []
+          },
+          "model_inputs": {
+            "items": {
+              "type": "string",
+              "maxLength": 64,
+              "pattern": "^[a-z][a-z0-9]*(?:[._-][a-z0-9]+)*$"
+            },
+            "type": "array",
+            "maxItems": 64,
+            "minItems": 1,
+            "title": "Model Inputs"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "schema_version",
+          "equipment_id",
+          "display_name",
+          "clock",
+          "cadence_s",
+          "gap_factor",
+          "channels",
+          "model_inputs"
+        ],
+        "title": "EquipmentProfile"
+      },
       "ExportReceipt": {
         "properties": {
           "bundle": {
@@ -1225,7 +3091,7 @@
           },
           "version": {
             "type": "integer",
-            "const": 1,
+            "const": 2,
             "title": "Version"
           }
         },
@@ -1252,6 +3118,22 @@
         ],
         "title": "Fault"
       },
+      "Flush": {
+        "properties": {
+          "expected_revision": {
+            "type": "integer",
+            "maximum": 200000.0,
+            "minimum": 0.0,
+            "title": "Expected Revision"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "expected_revision"
+        ],
+        "title": "Flush"
+      },
       "HTTPValidationError": {
         "properties": {
           "detail": {
@@ -1264,6 +3146,27 @@
         },
         "type": "object",
         "title": "HTTPValidationError"
+      },
+      "History": {
+        "properties": {
+          "device": {
+            "$ref": "#/components/schemas/DeviceState"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/Observation"
+            },
+            "type": "array",
+            "title": "Items"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "device",
+          "items"
+        ],
+        "title": "History"
       },
       "IncidentPage": {
         "properties": {
@@ -1342,6 +3245,190 @@
         "title": "IncidentRecord"
       },
       "JsonValue": {},
+      "LiveScore": {
+        "properties": {
+          "event_ms": {
+            "type": "integer",
+            "maximum": 4102444800000.0,
+            "minimum": 946684800000.0,
+            "title": "Event Ms"
+          },
+          "position": {
+            "type": "integer",
+            "title": "Position"
+          },
+          "regime": {
+            "$ref": "#/components/schemas/Regime"
+          },
+          "flatline_mask": {
+            "type": "integer",
+            "title": "Flatline Mask"
+          },
+          "score": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Score"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "attribution": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "number"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Attribution"
+          },
+          "incident_state": {
+            "type": "string",
+            "enum": [
+              "normal",
+              "candidate",
+              "confirmed",
+              "closing",
+              "finalized",
+              "unscorable"
+            ],
+            "title": "Incident State"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "event_ms",
+          "position",
+          "regime",
+          "flatline_mask",
+          "score",
+          "reason",
+          "attribution",
+          "incident_state"
+        ],
+        "title": "LiveScore"
+      },
+      "LocalAsset": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "maxLength": 64,
+            "pattern": "^[a-z][a-z0-9]*(?:[._-][a-z0-9]+)*$",
+            "title": "Id"
+          },
+          "profile": {
+            "$ref": "#/components/schemas/EquipmentProfile"
+          },
+          "rows": {
+            "type": "integer",
+            "title": "Rows"
+          },
+          "first_clock_us": {
+            "type": "integer",
+            "title": "First Clock Us"
+          },
+          "last_clock_us": {
+            "type": "integer",
+            "title": "Last Clock Us"
+          },
+          "logical_sha256": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$",
+            "title": "Logical Sha256"
+          },
+          "source_sha256": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$",
+            "title": "Source Sha256"
+          },
+          "origin": {
+            "type": "string",
+            "title": "Origin"
+          },
+          "attribution": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Attribution"
+          },
+          "quality": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/JsonValue"
+            },
+            "type": "object",
+            "title": "Quality"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "profile",
+          "rows",
+          "first_clock_us",
+          "last_clock_us",
+          "logical_sha256",
+          "source_sha256",
+          "origin",
+          "attribution",
+          "quality"
+        ],
+        "title": "LocalAsset"
+      },
+      "LocalAssetPage": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/LocalAsset"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "unavailable": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Unavailable"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "items",
+          "unavailable",
+          "total"
+        ],
+        "title": "LocalAssetPage"
+      },
       "ModelPage": {
         "properties": {
           "items": {
@@ -1435,6 +3522,417 @@
         ],
         "title": "ModelSummary"
       },
+      "MonitorRequest": {
+        "properties": {
+          "device": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_-]{0,39}$",
+            "title": "Device"
+          },
+          "dataset": {
+            "type": "string",
+            "enum": [
+              "metropt3",
+              "synthetic"
+            ],
+            "title": "Dataset"
+          },
+          "run": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9a-f]{32}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Run"
+          },
+          "detector": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DetectorId"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "device",
+          "dataset"
+        ],
+        "title": "MonitorRequest"
+      },
+      "MonitorStatus": {
+        "properties": {
+          "binding": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Binding"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "catching_up",
+              "following",
+              "degraded"
+            ],
+            "title": "Status"
+          },
+          "problem": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Problem"
+          },
+          "position": {
+            "type": "integer",
+            "title": "Position",
+            "default": 0
+          },
+          "finalized": {
+            "type": "integer",
+            "title": "Finalized",
+            "default": 0
+          },
+          "scored": {
+            "type": "integer",
+            "title": "Scored",
+            "default": 0
+          },
+          "unscorable": {
+            "type": "integer",
+            "title": "Unscorable",
+            "default": 0
+          },
+          "threshold": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Threshold"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/LiveScore"
+            },
+            "type": "array",
+            "title": "Items",
+            "default": []
+          },
+          "incidents": {
+            "items": {
+              "$ref": "#/components/schemas/Alarm"
+            },
+            "type": "array",
+            "title": "Incidents",
+            "default": []
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "binding",
+          "status"
+        ],
+        "title": "MonitorStatus"
+      },
+      "Observation": {
+        "properties": {
+          "event_id": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,63}$",
+            "title": "Event Id"
+          },
+          "event_ms": {
+            "type": "integer",
+            "maximum": 4102444800000.0,
+            "minimum": 946684800000.0,
+            "title": "Event Ms"
+          },
+          "readings": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/Quality"
+            },
+            "type": "object",
+            "title": "Readings"
+          },
+          "gap_ms": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Gap Ms"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "event_id",
+          "event_ms",
+          "readings",
+          "gap_ms"
+        ],
+        "title": "Observation"
+      },
+      "PhysicalRange": {
+        "properties": {
+          "minimum": {
+            "type": "number",
+            "title": "Minimum"
+          },
+          "maximum": {
+            "type": "number",
+            "title": "Maximum"
+          },
+          "rationale": {
+            "type": "string",
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Rationale"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "minimum",
+          "maximum",
+          "rationale"
+        ],
+        "title": "PhysicalRange"
+      },
+      "Preset": {
+        "type": "string",
+        "enum": [
+          "metropt3",
+          "synthetic"
+        ],
+        "title": "Preset"
+      },
+      "Quality": {
+        "properties": {
+          "value": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Value"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "valid",
+              "missing",
+              "invalid_digital",
+              "out_of_range"
+            ],
+            "title": "Status"
+          },
+          "flatline": {
+            "type": "boolean",
+            "title": "Flatline"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "value",
+          "status",
+          "flatline"
+        ],
+        "title": "Quality"
+      },
+      "QualityWindowReport": {
+        "properties": {
+          "capacity_rows": {
+            "type": "integer",
+            "title": "Capacity Rows"
+          },
+          "observed_rows": {
+            "type": "integer",
+            "title": "Observed Rows"
+          },
+          "first_position": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "First Position"
+          },
+          "last_position": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Position"
+          },
+          "first_source_row": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "First Source Row"
+          },
+          "last_source_row": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Source Row"
+          },
+          "first_clock_s": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "First Clock S"
+          },
+          "last_clock_s": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Clock S"
+          },
+          "scored_rows": {
+            "type": "integer",
+            "title": "Scored Rows"
+          },
+          "unscored_rows": {
+            "type": "integer",
+            "title": "Unscored Rows"
+          },
+          "score_unavailable_reasons": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "type": "object",
+            "title": "Score Unavailable Reasons"
+          },
+          "regime_rows": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "type": "object",
+            "title": "Regime Rows"
+          },
+          "gap_boundaries": {
+            "type": "integer",
+            "title": "Gap Boundaries"
+          },
+          "channels": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/ChannelCoverage"
+            },
+            "type": "object",
+            "title": "Channels"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "capacity_rows",
+          "observed_rows",
+          "first_position",
+          "last_position",
+          "first_source_row",
+          "last_source_row",
+          "first_clock_s",
+          "last_clock_s",
+          "scored_rows",
+          "unscored_rows",
+          "score_unavailable_reasons",
+          "regime_rows",
+          "gap_boundaries",
+          "channels"
+        ],
+        "title": "QualityWindowReport"
+      },
+      "Recommendation": {
+        "properties": {
+          "run": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{32}$",
+            "title": "Run"
+          },
+          "detector": {
+            "$ref": "#/components/schemas/DetectorId"
+          },
+          "observed_days": {
+            "type": "number",
+            "title": "Observed Days"
+          },
+          "incidents_per_day": {
+            "type": "number",
+            "title": "Incidents Per Day"
+          },
+          "threshold": {
+            "type": "number",
+            "title": "Threshold"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "run",
+          "detector",
+          "observed_days",
+          "incidents_per_day",
+          "threshold"
+        ],
+        "title": "Recommendation"
+      },
       "Regime": {
         "type": "string",
         "enum": [
@@ -1444,6 +3942,266 @@
           "unknown"
         ],
         "title": "Regime"
+      },
+      "RegimeBound": {
+        "properties": {
+          "channel": {
+            "type": "string",
+            "maxLength": 64,
+            "pattern": "^[a-z][a-z0-9]*(?:[._-][a-z0-9]+)*$",
+            "title": "Channel"
+          },
+          "minimum": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Minimum"
+          },
+          "maximum": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Maximum"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "channel"
+        ],
+        "title": "RegimeBound"
+      },
+      "RegimeRule": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 64,
+            "pattern": "^[a-z][a-z0-9]*(?:[._-][a-z0-9]+)*$",
+            "title": "Name"
+          },
+          "bounds": {
+            "items": {
+              "$ref": "#/components/schemas/RegimeBound"
+            },
+            "type": "array",
+            "maxItems": 64,
+            "minItems": 1,
+            "title": "Bounds"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "name",
+          "bounds"
+        ],
+        "title": "RegimeRule"
+      },
+      "ReportLabel": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "enum": [
+              "synthetic",
+              "metropt3",
+              "skab",
+              "fd002",
+              "fd004"
+            ],
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "name"
+        ],
+        "title": "ReportLabel"
+      },
+      "ReviewEntry": {
+        "properties": {
+          "revision": {
+            "type": "integer",
+            "maximum": 2147483647.0,
+            "minimum": 0.0,
+            "title": "Revision"
+          },
+          "stamp": {
+            "type": "string",
+            "title": "Stamp"
+          },
+          "classification": {
+            "type": "string",
+            "enum": [
+              "under_investigation",
+              "mechanical_fault",
+              "process_upset",
+              "sensor_fault",
+              "false_alarm"
+            ],
+            "title": "Classification"
+          },
+          "subsystem": {
+            "type": "string",
+            "maxLength": 80,
+            "title": "Subsystem"
+          },
+          "confidence": {
+            "type": "string",
+            "enum": [
+              "low",
+              "medium",
+              "high"
+            ],
+            "title": "Confidence"
+          },
+          "note": {
+            "type": "string",
+            "maxLength": 500,
+            "title": "Note"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "revision",
+          "stamp",
+          "classification",
+          "subsystem",
+          "confidence",
+          "note"
+        ],
+        "title": "ReviewEntry"
+      },
+      "ReviewPage": {
+        "properties": {
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/SavedReview"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "unavailable": {
+            "items": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{32}$"
+            },
+            "type": "array",
+            "title": "Unavailable"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "total",
+          "items",
+          "unavailable"
+        ],
+        "title": "ReviewPage"
+      },
+      "ReviewUpdate": {
+        "properties": {
+          "manifest_sha256": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$",
+            "title": "Manifest Sha256"
+          },
+          "expected_revision": {
+            "type": "integer",
+            "maximum": 2147483647.0,
+            "minimum": 0.0,
+            "title": "Expected Revision"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "unreviewed",
+              "investigating",
+              "reviewed"
+            ],
+            "title": "State"
+          },
+          "note": {
+            "type": "string",
+            "maxLength": 500,
+            "title": "Note"
+          },
+          "classification": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "under_investigation",
+                  "mechanical_fault",
+                  "process_upset",
+                  "sensor_fault",
+                  "false_alarm"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Classification"
+          },
+          "subsystem": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 80
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Subsystem"
+          },
+          "confidence": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "low",
+                  "medium",
+                  "high"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Confidence"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "manifest_sha256",
+          "expected_revision",
+          "state",
+          "note"
+        ],
+        "title": "ReviewUpdate"
       },
       "RunMetadata": {
         "properties": {
@@ -1637,6 +4395,158 @@
         ],
         "title": "RunSummary"
       },
+      "Sample": {
+        "properties": {
+          "event_id": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,63}$",
+            "title": "Event Id"
+          },
+          "event_ms": {
+            "type": "integer",
+            "maximum": 4102444800000.0,
+            "minimum": 946684800000.0,
+            "title": "Event Ms"
+          },
+          "values": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "type": "object",
+            "maxProperties": 15,
+            "title": "Values"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "event_id",
+          "event_ms",
+          "values"
+        ],
+        "title": "Sample"
+      },
+      "SavedReview": {
+        "properties": {
+          "bundle": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{32}$",
+            "title": "Bundle"
+          },
+          "manifest_sha256": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$",
+            "title": "Manifest Sha256"
+          },
+          "version": {
+            "type": "integer",
+            "title": "Version"
+          },
+          "session": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{32}$",
+            "title": "Session"
+          },
+          "generation": {
+            "type": "integer",
+            "title": "Generation"
+          },
+          "incident": {
+            "$ref": "#/components/schemas/IncidentRecord"
+          },
+          "rows": {
+            "type": "integer",
+            "title": "Rows"
+          },
+          "source_clock": {
+            "type": "string",
+            "enum": [
+              "source_local",
+              "synthetic_utc"
+            ],
+            "title": "Source Clock"
+          },
+          "revision": {
+            "type": "integer",
+            "maximum": 2147483647.0,
+            "minimum": 0.0,
+            "title": "Revision",
+            "default": 0
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "unreviewed",
+              "investigating",
+              "reviewed"
+            ],
+            "title": "State",
+            "default": "unreviewed"
+          },
+          "note": {
+            "type": "string",
+            "maxLength": 500,
+            "title": "Note",
+            "default": ""
+          },
+          "classification": {
+            "type": "string",
+            "enum": [
+              "under_investigation",
+              "mechanical_fault",
+              "process_upset",
+              "sensor_fault",
+              "false_alarm"
+            ],
+            "title": "Classification",
+            "default": "under_investigation"
+          },
+          "subsystem": {
+            "type": "string",
+            "maxLength": 80,
+            "title": "Subsystem",
+            "default": ""
+          },
+          "confidence": {
+            "type": "string",
+            "enum": [
+              "low",
+              "medium",
+              "high"
+            ],
+            "title": "Confidence",
+            "default": "low"
+          },
+          "history": {
+            "items": {
+              "$ref": "#/components/schemas/ReviewEntry"
+            },
+            "type": "array",
+            "title": "History",
+            "default": []
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "bundle",
+          "manifest_sha256",
+          "version",
+          "session",
+          "generation",
+          "incident",
+          "rows",
+          "source_clock"
+        ],
+        "title": "SavedReview"
+      },
       "Scenario": {
         "properties": {
           "fault": {
@@ -1716,6 +4626,16 @@
       },
       "SessionState": {
         "properties": {
+          "quality_window": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/QualityWindowReport"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "id": {
             "type": "string",
             "pattern": "^[0-9a-f]{32}$",
@@ -1883,6 +4803,44 @@
           "diagnostics"
         ],
         "title": "SessionState"
+      },
+      "Signal": {
+        "properties": {
+          "unit": {
+            "type": "string",
+            "maxLength": 8,
+            "minLength": 1,
+            "title": "Unit"
+          },
+          "minimum": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Minimum"
+          },
+          "maximum": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Maximum"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "unit"
+        ],
+        "title": "Signal"
       },
       "TelemetryFrame": {
         "properties": {
@@ -2122,6 +5080,102 @@
         ],
         "title": "TelemetryPage"
       },
+      "TrainingReport": {
+        "properties": {
+          "case": {
+            "type": "string",
+            "title": "Case"
+          },
+          "source_sha256": {
+            "type": "string",
+            "title": "Source Sha256"
+          },
+          "profile_sha256": {
+            "type": "string",
+            "title": "Profile Sha256"
+          },
+          "fit_sha256": {
+            "type": "string",
+            "title": "Fit Sha256"
+          },
+          "monitor_sha256": {
+            "type": "string",
+            "title": "Monitor Sha256"
+          },
+          "fit_rows_by_regime": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "type": "object",
+            "title": "Fit Rows By Regime"
+          },
+          "monitor_rows_by_regime": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "type": "object",
+            "title": "Monitor Rows By Regime"
+          },
+          "profile": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/JsonValue"
+            },
+            "type": "object",
+            "title": "Profile"
+          },
+          "geometry": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/JsonValue"
+            },
+            "type": "object",
+            "title": "Geometry"
+          },
+          "models": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/JsonValue"
+            },
+            "type": "object",
+            "title": "Models"
+          },
+          "sampling_seconds": {
+            "type": "number",
+            "title": "Sampling Seconds"
+          },
+          "validation_seconds": {
+            "type": "number",
+            "title": "Validation Seconds"
+          },
+          "peak_rss_bytes": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Peak Rss Bytes"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "case",
+          "source_sha256",
+          "profile_sha256",
+          "fit_sha256",
+          "monitor_sha256",
+          "fit_rows_by_regime",
+          "monitor_rows_by_regime",
+          "profile",
+          "geometry",
+          "models",
+          "sampling_seconds",
+          "validation_seconds",
+          "peak_rss_bytes"
+        ],
+        "title": "TrainingReport"
+      },
       "ValidationError": {
         "properties": {
           "loc": {
@@ -2161,6 +5215,49 @@
           "type"
         ],
         "title": "ValidationError"
+      },
+      "WriteReceipt": {
+        "properties": {
+          "revision": {
+            "type": "integer",
+            "maximum": 200000.0,
+            "minimum": 0.0,
+            "title": "Revision"
+          },
+          "accepted": {
+            "type": "integer",
+            "title": "Accepted"
+          },
+          "repeated": {
+            "type": "integer",
+            "title": "Repeated"
+          },
+          "finalized": {
+            "type": "integer",
+            "title": "Finalized"
+          },
+          "watermark_ms": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Watermark Ms"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "revision",
+          "accepted",
+          "repeated",
+          "finalized",
+          "watermark_ms"
+        ],
+        "title": "WriteReceipt"
       },
       "EventEnvelope": {
         "additionalProperties": false,

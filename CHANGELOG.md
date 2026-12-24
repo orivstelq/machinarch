@@ -1,5 +1,19 @@
 # Changelog
 
+## 1.0.0
+
+- Provide Workstation, Cases, Validation and Registry in two local themes.
+- Import profile-bound CSV/Parquet data and verify provenance; monitor eligible local collectors with the shared causal replay engine.
+- Compare verified incidents at confirmation, retain structured reviews, and download printable HTML from version-1 or version-2 evidence.
+- Show accepted and equipment benchmark results with explicit coverage and clock limitations. The dynamic equipment TCN remains experimental.
+
+## 0.2.0 candidate
+
+- Add authenticated, durable event-time intake with idempotent sample IDs, bounded reordering and UTC telemetry inspection.
+- Retain verified incident review across sessions and strengthen exported replay evidence.
+- Report recent quality and coverage separately from anomaly scores, and label stale drift inputs.
+
+
 ## 0.1.0
 
 Experimental prerelease.

@@ -1,210 +1,297 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { init, use } from 'echarts/core';
-import type { EChartsType } from 'echarts/core';
-import { LineChart, ScatterChart } from 'echarts/charts';
-import type { LineSeriesOption } from 'echarts/charts';
-import {
-  AxisPointerComponent, BrushComponent, DataZoomComponent, GridComponent,
-  MarkAreaComponent, MarkLineComponent, TooltipComponent,
-} from 'echarts/components';
-import { CanvasRenderer } from 'echarts/renderers';
-
+import type { PointerEvent } from 'react';
 import type { Channel, Incident } from './api';
-import { chartSlots, reduceRows } from './chart-data';
 import type { ChartRow } from './chart-data';
+import { useTheme } from './design';
 import { channelName, clockLabel, displayName, number } from './format';
 
-use([
-  LineChart, ScatterChart, AxisPointerComponent, BrushComponent, DataZoomComponent,
-  GridComponent, MarkAreaComponent, MarkLineComponent, TooltipComponent, CanvasRenderer,
-]);
+export type TraceOverlay = { label: string; rows: ChartRow[]; sameScoreScale: boolean };
+type Domain = [number, number];
+type Lane = { label: string; read(row: ChartRow): number | null; index: number; digital?: boolean };
+type Selection = { first: number; last: number; left: number };
+const EMPTY_OVERLAYS: TraceOverlay[] = [];
+const EMPTY_INCIDENTS: Incident[] = [];
+const LEFT = 74, RIGHT = 15, TOP = 5, RIBBON = 16;
 
-const CHART_LEFT = 194;
-const PALETTE = ['#79b4c6', '#90bca6', '#d2a778', '#a9b7db', '#b8b088', '#a4c4d4'];
-const REGIME: Record<string, number> = { unknown: 0, transition: 1, off_or_offloaded: 2, loaded: 3 };
-type Strip = { label: string; unit: string; key: string; digital?: boolean; values: (row: ChartRow) => number | null };
-
-export function Charts({
-  rows, channels, incidents = [], scoring = false, inspect,
-}: {
-  rows: ChartRow[]; channels: Channel[]; incidents?: Incident[]; scoring?: boolean;
-  inspect?: (row: ChartRow) => void;
-}) {
-  const element = useRef<HTMLDivElement>(null);
-  const chart = useRef<EChartsType | null>(null);
-  const current = useRef<(ChartRow | null)[]>([]);
-  const zoom = useRef<{ start: number; end: number }>({ start: 0, end: 100 });
-  const callback = useRef(inspect);
-  const [selected, choose] = useState<number | null>(null);
-  const [brush, setBrush] = useState('No range selected');
-  const [brushing, setBrushing] = useState(false);
-  const strips = useMemo<Strip[]>(() => [
-    ...(scoring ? [{ label: 'Anomaly score', unit: 'score', key: 'score', values: (row: ChartRow) => row.score }] : []),
-    ...channels.map(channel => ({
-      label: channelName(channel), unit: channel.unit, key: channel.name,
-      digital: channel.kind === 'digital',
-      values: (row: ChartRow) => row.codes[channel.name] ? null : row.signals[channel.name] ?? null,
-    })),
-    ...(scoring ? [
-      { label: 'Operating regime', unit: '', key: 'regime', digital: true, values: (row: ChartRow) => REGIME[row.regime] ?? 0 },
-      { label: 'Telemetry quality', unit: '', key: 'quality', digital: true, values: (row: ChartRow) => row.flag ? 1 : 0 },
-    ] : []),
-  ], [channels, scoring]);
-
-  const reduced = useMemo(() => reduceRows(rows, channels.map(channel => channel.name)), [rows, channels]);
-
-  useEffect(() => { callback.current = inspect; }, [inspect]);
-  useEffect(() => {
-    if (!element.current) return;
-    const instance = init(element.current, undefined, { renderer: 'canvas', useDirtyRect: true });
-    chart.current = instance;
-    const observer = new ResizeObserver(() => instance.resize());
-    observer.observe(element.current);
-    instance.on('click', event => {
-      const row = current.current[event.dataIndex];
-      if (row) { choose(row.position); callback.current?.(row); }
-    });
-    instance.on('datazoom', event => {
-      const action = event as { start?: number; end?: number; batch?: { start: number; end: number }[] };
-      const span = action.batch?.[0] ?? action;
-      if (span.start !== undefined && span.end !== undefined) zoom.current = { start: span.start, end: span.end };
-    });
-    instance.on('brushEnd', event => {
-      const area = (event as { areas?: { coordRange?: [number, number] }[] }).areas?.[0];
-      const a = area?.coordRange?.[0];
-      const b = area?.coordRange?.[1];
-      const first = a === undefined ? null : current.current[Math.round(a)];
-      const last = b === undefined ? null : current.current[Math.round(b)];
-      setBrush(first && last ? clockLabel(first.label) + ' to ' + clockLabel(last.label) : 'Range cleared');
-    });
-    return () => { observer.disconnect(); instance.dispose(); chart.current = null; };
-  }, []);
-
-  useEffect(() => {
-    const instance = chart.current;
-    if (!instance || instance.isDisposed()) return;
-    const slots = chartSlots(reduced);
-    current.current = slots;
-    const names = slots.map((_, index) => index.toString());
-    const indexes = strips.map((_, i) => i);
-    const overlays = incidents.flatMap<[{ xAxis: number }, { xAxis: number }]>(incident => {
-      const first = slots.findIndex(row => row !== null && row.clock >= incident.start && row.clock <= incident.end);
-      let last = first;
-      for (let i = first + 1; i < slots.length && first >= 0; i++) {
-        const row = slots[i];
-        if (row && row.clock > incident.end) break;
-        if (row && row.clock >= incident.start) last = i;
-      }
-      return first < 0 ? [] : [[{ xAxis: first }, { xAxis: last }]];
-    });
-    const threshold = rows.at(-1)?.threshold;
-    const gapLines = slots.flatMap((row, i) => row === null ? [{ xAxis: i }] : []).slice(-128);
-    const series: LineSeriesOption[] = strips.map((strip, i) => {
-      const score = strip.key === 'score';
-      const color = score ? '#F0A333' : PALETTE[(score ? i : i + 1) % PALETTE.length]!;
-      return {
-        id: strip.key, name: strip.label, type: 'line', xAxisIndex: i, yAxisIndex: i,
-        symbol: 'circle', symbolSize: 5, showSymbol: rows.length <= 2,
-        connectNulls: false, sampling: 'none', step: strip.digital ? 'end' : undefined,
-        lineStyle: { color, width: 1.5 }, itemStyle: { color },
-        data: slots.map(row => row ? strip.values(row) : null),
-        markLine: {
-          silent: true, animation: false, symbol: 'none', label: { show: false },
-          lineStyle: { color: '#C93D3D', type: 'dashed' },
-          data: [...gapLines, ...(score && threshold != null ? [{ yAxis: threshold, lineStyle: { color: '#F0A333' } }] : [])],
-        },
-        ...(score && overlays.length ? { markArea: {
-          silent: true, label: { show: false }, itemStyle: { color: 'rgba(201,61,61,0.21)' }, data: overlays,
-        } } : {}),
-      };
-    });
-    const height = heightFor(strips.length, scoring);
-    const usable = height - 48;
-    const ratio = usable / Math.max(1, strips.length);
-    instance.setOption({
-      animation: false, textStyle: { fontFamily: 'IBM Plex Mono', color: '#A1A7AE' },
-      grid: strips.map((_, i) => ({ left: CHART_LEFT, right: 26, outerBoundsMode: 'none', top: Math.round(ratio * i) + 9,
-        height: Math.max(22, Math.round(ratio) - 16), show: true, backgroundColor: '#14181b', borderColor: '#30373d' })),
-      xAxis: strips.map((_, i) => ({
-        gridIndex: i, type: 'category', data: names, boundaryGap: false, axisTick: { show: false },
-        axisLine: { lineStyle: { color: '#414952' } }, splitLine: { show: false },
-        axisLabel: { show: i === strips.length - 1, color: '#A1A7AE', fontSize: 10,
-          formatter: (label: string) => slots[Number(label)] ? clockLabel(slots[Number(label)]!.label).slice(11) : '' },
-      })),
-      yAxis: strips.map((strip, i) => ({
-        gridIndex: i, type: 'value', scale: !strip.digital, splitNumber: 2,
-        minInterval: strip.digital ? 1 : undefined,
-        min: strip.digital ? 0 : undefined,
-        max: strip.key === 'regime' ? 3 : strip.digital ? 1 : undefined,
-        name: strip.label + (strip.unit ? ' [' + strip.unit + ']' : ''),
-        nameLocation: 'middle', nameRotate: 0, nameGap: 44,
-        nameTextStyle: { color: '#D5D9DE', align: 'right', fontSize: 10 },
-        axisLabel: { fontSize: 9, color: '#A1A7AE', hideOverlap: true, formatter: (n: number) => number(n, 5) },
-        splitLine: { lineStyle: { color: '#293138' } },
-      })),
-      axisPointer: { link: [{ xAxisIndex: 'all' }], label: { show: false } },
-      tooltip: { trigger: 'axis', renderMode: 'richText', confine: true, transitionDuration: 0,
-        backgroundColor: '#1C2126', borderColor: '#414952', textStyle: { color: '#E6E8E9', fontSize: 11 },
-        axisPointer: { lineStyle: { color: '#A1A7AE' } },
-        formatter: (item: unknown) => {
-          const point = (Array.isArray(item) ? item[0] : item) as { dataIndex?: number } | undefined;
-          const row = point?.dataIndex === undefined ? null : slots[point.dataIndex];
-          if (!row) return 'Telemetry gap';
-          return [clockLabel(row.label), ...strips.map(strip =>
-            strip.label + '   ' + formatted(strip, row)),
-          ].join('\n');
-        },
-      },
-      brush: { toolbox: [], xAxisIndex: indexes, brushLink: 'all', throttleType: 'debounce', throttleDelay: 100 },
-      dataZoom: [
-        { type: 'inside', xAxisIndex: indexes, ...zoom.current, filterMode: 'none' },
-        { id: 'window', type: 'slider', xAxisIndex: indexes, ...zoom.current, filterMode: 'none',
-          left: CHART_LEFT, right: 26, bottom: 4, height: 16, showDetail: false, showDataShadow: false,
-          backgroundColor: '#1C2126', borderColor: '#414952', fillerColor: 'rgba(240,163,51,0.19)' },
-      ],
-      series,
-    }, { replaceMerge: ['series', 'grid', 'xAxis', 'yAxis'] });
-    instance.resize();
-  }, [rows, reduced, strips, incidents, scoring]);
-
-  function toggleBrush() {
-    chart.current?.dispatchAction({ type: 'takeGlobalCursor', key: 'brush',
-      brushOption: { brushType: brushing ? false : 'lineX', brushMode: 'single' } });
-    setBrushing(!brushing);
-  }
-
-  const row = rows.find(item => item.position === selected) ?? rows.at(-1);
-  return <section className="chart-wrap" aria-label="Synchronized chart panes">
-    <div className="panel-head">
-      <h2>{scoring ? 'Synchronized replay' : 'Channel plots'}</h2>
-      <div className="inline">
-        <span className="count mono" data-retained={rows.length} data-plotted={reduced.length}>{rows.length.toLocaleString()} retained{reduced.length < rows.length ? ' / ' + reduced.length.toLocaleString() + ' plotted' : ''}</span>
-        <button className="compact" onClick={toggleBrush} aria-pressed={brushing} disabled={rows.length < 2}>Brush</button>
-        <button className="compact" onClick={() => chart.current?.dispatchAction({ type: 'dataZoom', start: 0, end: 100 })}>Reset zoom</button>
-      </div>
-    </div>
-    {rows.length === 0 && <p className="chart-empty">Waiting for the first observation. Start replay or step once.</p>}
-    <div className="plot" ref={element} role="img" aria-label={strips.map(strip => strip.label).join(', ')}
-      style={{ height: heightFor(strips.length, scoring) }} />
-    <div className="chart-foot">
-      <label>Inspect observation <input type="range" min="0" max={Math.max(0, rows.length - 1)}
-        disabled={!rows.length} value={row ? Math.max(0, rows.indexOf(row)) : 0}
-        onChange={event => {
-          const item = rows[Number(event.currentTarget.value)];
-          if (item) { choose(item.position); inspect?.(item); }
-        }} /></label>
-      <span className="mono">{row ? clockLabel(row.label) : 'No observation'}</span>
-      <span title={brush} className="chart-brush">{brush}</span>
-    </div>
-    {row && <div className="chart-values" aria-label="Selected numerical values">
-      {strips.map(strip => <span key={strip.key}>{strip.label} <strong className="mono">{formatted(strip, row)}</strong></span>)}
-    </div>}
-  </section>;
+function extent(rows: ChartRow[]): Domain | null {
+  if (!rows.length) return null;
+  let lo = rows[0]!.clock, hi = lo;
+  for (const row of rows) { lo = Math.min(lo, row.clock); hi = Math.max(hi, row.clock); }
+  return lo === hi ? [lo - .5, hi + .5] : [lo, hi];
 }
 
-const formatted = (strip: Strip, row: ChartRow) => strip.key === 'regime'
-  ? displayName(row.regime)
-  : strip.key === 'quality' ? row.flag ? 'Flagged' : 'Usable'
-  : number(strip.values(row), 5) + (strip.unit && strip.unit !== '1' ? ' ' + strip.unit : '');
+function nearest(rows: ChartRow[], clock: number): ChartRow | undefined {
+  let lo = 0, hi = rows.length;
+  while (lo < hi) {
+    const mid = (lo + hi) >>> 1;
+    if (rows[mid]!.clock < clock) lo = mid + 1; else hi = mid;
+  }
+  const a = rows[lo - 1], b = rows[lo];
+  return !a || (b && b.clock - clock < clock - a.clock) ? b : a;
+}
 
-const heightFor = (strips: number, scoring: boolean) => Math.max(224, strips * (scoring ? 63 : 77) + 48);
+function ink(style: CSSStyleDeclaration, name: string) {
+  return style.getPropertyValue(name).trim();
+}
+
+function hatched(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, color: string) {
+  if (w <= 0 || h <= 0) return;
+  ctx.save();
+  ctx.beginPath(); ctx.rect(x, y, w, h); ctx.clip();
+  ctx.strokeStyle = color; ctx.globalAlpha = .33;
+  ctx.beginPath();
+  for (let start = x - h; start < x + w; start += 5) {
+    ctx.moveTo(start, y + h); ctx.lineTo(start + h, y);
+  }
+  ctx.stroke(); ctx.restore();
+}
+
+function draw(
+  canvas: HTMLCanvasElement, width: number, height: number, domain: Domain,
+  lanes: Lane[], rows: ChartRow[], overlays: TraceOverlay[], incidents: Incident[],
+  scoring: boolean, vertical: number, relative: boolean,
+) {
+  const dpr = Math.min(3, window.devicePixelRatio || 1);
+  canvas.width = Math.round(width * dpr); canvas.height = Math.round(height * dpr);
+  const context = canvas.getContext('2d');
+  if (!context) return;
+  const ctx = context;
+  ctx.scale(dpr, dpr);
+  const style = getComputedStyle(canvas);
+  const color = (name: string) => ink(style, name);
+  const muted = color('--ink-muted'), uncertain = color('--state-uncertain');
+  const fault = color('--state-fault'), border = color('--border-hairline');
+  const palette = ['--trace-primary', '--trace-secondary', '--trace-tertiary', '--trace-fourth'].map(color);
+  const span = domain[1] - domain[0];
+  const plotWidth = Math.max(1, width - LEFT - RIGHT);
+  const x = (clock: number) => LEFT + (clock - domain[0]) * plotWidth / span;
+  const laneHeight = (height - 26 - 2 * RIBBON) / Math.max(1, lanes.length);
+  const visible = rows.filter(row => row.clock >= domain[0] && row.clock <= domain[1]);
+  const visibleOverlays = overlays.map(overlay => overlay.rows.filter(row => row.clock >= domain[0] && row.clock <= domain[1]));
+  const startAxis = TOP + lanes.length * laneHeight;
+  ctx.fillStyle = color('--bg-plot'); ctx.fillRect(0, 0, width, height);
+  ctx.font = '11px "IBM Plex Mono", monospace';
+  ctx.textBaseline = 'middle';
+  const ticks = Math.max(2, Math.min(8, Math.floor(plotWidth / 99)));
+  for (let i = 0; i <= ticks; i++) {
+    const time = domain[0] + span * i / ticks, px = x(time);
+    ctx.strokeStyle = color('--gridline'); ctx.beginPath(); ctx.moveTo(px, TOP); ctx.lineTo(px, startAxis + 2 * RIBBON); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(px, startAxis + 2 * RIBBON); ctx.lineTo(px, startAxis + 2 * RIBBON + 4);
+    ctx.strokeStyle = border; ctx.stroke();
+    ctx.fillStyle = muted; ctx.textAlign = i === 0 ? 'left' : i === ticks ? 'right' : 'center';
+    ctx.fillText(relative ? `${time > 0 ? '+' : ''}${number(time, 0)} s` : new Date(time * 1000).toISOString().slice(span >= 86400 ? 5 : 11, span >= 86400 ? 16 : 19), px, height - 8);
+  }
+  const threshold = visible.find(row => row.threshold != null)?.threshold;
+  for (const lane of lanes) {
+    const top = TOP + lane.index * laneHeight, bottom = top + laneHeight;
+    const tall = Math.max(1, laneHeight - 24);
+    const score = scoring && lane.index === 0;
+    const comparable = (overlay: TraceOverlay) => !score || overlay.sameScoreScale;
+    let min = Infinity, max = -Infinity;
+    for (const row of [...visible, ...visibleOverlays.flatMap((data, i) => comparable(overlays[i]!) ? data : [])]) {
+      const value = lane.read(row);
+      if (value != null) { min = Math.min(min, value); max = Math.max(max, value); }
+    }
+    if (score && threshold != null) { min = Math.min(min, threshold); max = Math.max(max, threshold); }
+    if (!Number.isFinite(min) || !Number.isFinite(max)) { min = 0; max = 1; }
+    if (lane.digital) { min = 0; max = 1; }
+    else {
+      const center = (min + max) / 2, margin = Math.max(0.001, (max - min) * .56, Math.abs(center) * 1e-6) * vertical;
+      min = center - margin; max = center + margin;
+    }
+    const y = (value: number) => top + 19 + tall * (max - value) / (max - min);
+    ctx.textAlign = 'left'; ctx.fillStyle = color('--ink-primary'); ctx.fillText(lane.label, LEFT + 5, top + 10, plotWidth - 10);
+    ctx.textAlign = 'right'; ctx.fillStyle = muted;
+    for (const v of [min, max]) {
+      ctx.fillText(Number(v.toPrecision(5)).toString(), LEFT - 6, y(v), LEFT - 8);
+      ctx.strokeStyle = color('--gridline'); ctx.beginPath(); ctx.moveTo(LEFT, y(v)); ctx.lineTo(width - RIGHT, y(v)); ctx.stroke();
+    }
+    ctx.strokeStyle = border; ctx.beginPath(); ctx.moveTo(0, bottom); ctx.lineTo(width, bottom); ctx.stroke();
+    ctx.save(); ctx.beginPath(); ctx.rect(LEFT, top + 17, plotWidth, laneHeight - 17); ctx.clip();
+    if (score) {
+      for (const event of incidents) {
+        ctx.globalAlpha = .125; ctx.fillStyle = fault;
+        ctx.fillRect(x(event.start), top + 17, Math.max(2, x(event.end) - x(event.start)), laneHeight - 17);
+      }
+      ctx.globalAlpha = 1;
+      for (let i = 0; i < rows.length - 1; i++) {
+        const row = rows[i]!, next = rows[i + 1]!;
+        if (row.score == null && !next.gap && next.clock > row.clock) {
+          const a = Math.max(LEFT, x(row.clock)), b = Math.min(width - RIGHT, x(next.clock));
+          hatched(ctx, a, top + 17, b - a, laneHeight - 17, uncertain);
+        }
+      }
+      if (threshold != null) {
+        ctx.setLineDash([4, 3]); ctx.strokeStyle = color('--state-warning'); ctx.beginPath();
+        ctx.moveTo(LEFT, y(threshold)); ctx.lineTo(width - RIGHT, y(threshold)); ctx.stroke(); ctx.setLineDash([]);
+      }
+    }
+    const line = (data: ChartRow[], stroke: string, pattern: number[]) => {
+      ctx.strokeStyle = stroke; ctx.lineWidth = 1.5; ctx.setLineDash(pattern); ctx.beginPath();
+      let prev: ChartRow | undefined, lastY: number | null = null;
+      for (const row of data) {
+        const value = lane.read(row), px = x(row.clock);
+        if (value == null) { prev = row; lastY = null; continue; }
+        const py = y(value);
+        if (!prev || lastY == null || row.gap || row.clock <= prev.clock) {
+          ctx.moveTo(px, py); ctx.lineTo(px + .8, py);
+        } else {
+          if (lane.digital) ctx.lineTo(px, lastY);
+          ctx.lineTo(px, py);
+        }
+        prev = row; lastY = py;
+      }
+      ctx.stroke();
+    };
+    overlays.forEach((overlay, i) => {
+      if (comparable(overlay)) line(overlay.rows, palette[(i + 1) % palette.length]!, [3 + i, 4]);
+    });
+    line(rows, palette[lane.index % palette.length]!, []);
+    ctx.setLineDash([2, 3]); ctx.strokeStyle = uncertain; ctx.lineWidth = 1;
+    ctx.beginPath();
+    for (const row of visible) if (row.gap) { ctx.moveTo(x(row.clock), top + 18); ctx.lineTo(x(row.clock), bottom); }
+    ctx.stroke(); ctx.restore();
+  }
+  ctx.textAlign = 'right'; ctx.fillStyle = muted;
+  ctx.fillText('Regime', LEFT - 6, startAxis + 8);
+  ctx.fillText('Quality', LEFT - 6, startAxis + 24);
+  ctx.save(); ctx.beginPath(); ctx.rect(LEFT, startAxis, plotWidth, 2 * RIBBON); ctx.clip();
+  for (let i = 0; i < rows.length; i++) {
+    const row = rows[i]!, next = rows[i + 1];
+    const a = Math.max(LEFT, x(row.clock));
+    const b = Math.min(width - RIGHT, next && !next.gap ? x(next.clock) : x(row.clock) + 2);
+    if (b <= a || next?.clock === row.clock) continue;
+    ctx.fillStyle = color(row.regime === 'loaded' ? '--ribbon-loaded' : '--ribbon-offloaded');
+    ctx.fillRect(a, startAxis + 2, b - a, RIBBON - 4);
+    if (row.regime === 'unknown' || row.regime === 'transition') hatched(ctx, a, startAxis + 2, b - a, RIBBON - 4, uncertain);
+    const bad = Object.values(row.codes).some(code => code > 0);
+    ctx.fillStyle = color(bad ? '--state-fault' : row.flag || row.gap ? '--state-warning' : '--ribbon-offloaded');
+    ctx.fillRect(a, startAxis + 18, b - a, RIBBON - 4);
+  }
+  ctx.restore();
+}
+
+export function Charts({
+  rows, channels, incidents = EMPTY_INCIDENTS, scoring = false, inspect, overlays = EMPTY_OVERLAYS,
+  relative = false, selectedPosition, reset = 0, compact = false, title,
+}: {
+  rows: ChartRow[]; channels: Channel[]; incidents?: Incident[]; scoring?: boolean;
+  inspect?: (row: ChartRow) => void; overlays?: TraceOverlay[]; relative?: boolean;
+  selectedPosition?: number; reset?: number; compact?: boolean; title?: string;
+}) {
+  const theme = useTheme();
+  const plot = useRef<HTMLCanvasElement>(null);
+  const host = useRef<HTMLDivElement>(null);
+  const drag = useRef<number | null>(null);
+  const [width, resize] = useState(720);
+  const [domain, setDomain] = useState<Domain | null>(null);
+  const [vertical, setVertical] = useState(1);
+  const [cursor, choose] = useState<number | null>(null);
+  const [locked, lock] = useState(false);
+  const [selection, select] = useState<Selection | null>(null);
+  const [brush, useBrush] = useState(false);
+  const ordered = useMemo(() => [...rows].sort((a, b) => a.clock - b.clock || a.position - b.position), [rows]);
+  const full = useMemo(() => extent([...rows, ...overlays.flatMap(o => o.rows)]), [rows, overlays]);
+  const active = domain && full && domain[1] > full[0] && domain[0] < full[1] ? domain : full;
+  const lanes = useMemo<Lane[]>(() => [
+    ...(scoring ? [{ label: 'Anomaly score', read: (row: ChartRow) => row.score }] : []),
+    ...channels.map(channel => ({
+      label: channelName(channel) + ` [${channel.unit}]`,
+      read: (row: ChartRow) => row.codes[channel.name] ? null : row.signals[channel.name] ?? null,
+      digital: channel.kind === 'digital',
+    })),
+  ].map((lane, index) => ({ ...lane, index })), [channels, scoring]);
+  const height = Math.max(172, lanes.length * (compact ? 66 : 78) + 58);
+  useEffect(() => {
+    if (!host.current) return;
+    const view = new ResizeObserver(([entry]) => { if (entry) resize(entry.contentRect.width); });
+    view.observe(host.current); return () => view.disconnect();
+  }, []);
+  useEffect(() => { setDomain(null); setVertical(1); select(null); }, [reset]);
+  useEffect(() => {
+    if (plot.current && active && width > LEFT + RIGHT && lanes.length) {
+      draw(plot.current, width, height, active, lanes, rows, overlays, incidents, scoring, vertical, relative);
+    }
+  }, [width, height, active, lanes, rows, overlays, incidents, scoring, vertical, relative, theme]);
+  useEffect(() => {
+    const node = plot.current;
+    if (!node || !active || !full) return;
+    function wheel(event: WheelEvent) {
+      if ((!event.altKey && !event.shiftKey) || !active || !full || !node) return;
+      event.preventDefault();
+      const scale = event.deltaY > 0 ? 1.22 : .82;
+      if (event.shiftKey) { setVertical(v => Math.max(.12, Math.min(8, v * scale))); return; }
+      const ratio = Math.max(0, Math.min(1, (event.clientX - node.getBoundingClientRect().left - LEFT) / (width - LEFT - RIGHT)));
+      const span = active[1] - active[0];
+      const next = Math.max(span * .01, Math.min(full[1] - full[0], span * scale));
+      if (next >= full[1] - full[0]) { setDomain(null); return; }
+      const start = Math.max(full[0], Math.min(full[1] - next, active[0] + ratio * (span - next)));
+      setDomain([start, start + next]);
+    }
+    node.addEventListener('wheel', wheel, { passive: false });
+    return () => node.removeEventListener('wheel', wheel);
+  }, [active, full, width]);
+  const row = rows.find(item => item.position === (selectedPosition ?? cursor)) ??
+    (relative ? nearest(ordered, 0) : rows.at(-1));
+  const crosshair = row && active ? LEFT + (row.clock - active[0]) / (active[1] - active[0]) * (width - LEFT - RIGHT) : -1;
+  const timeAt = (position: number) => active
+    ? active[0] + Math.max(0, Math.min(1, (position - LEFT) / (width - LEFT - RIGHT))) * (active[1] - active[0])
+    : 0;
+  const localX = (e: PointerEvent<HTMLCanvasElement>) => e.clientX - e.currentTarget.getBoundingClientRect().left;
+  function pick(item: ChartRow) { choose(item.position); inspect?.(item); }
+  function move(event: PointerEvent<HTMLCanvasElement>) {
+    const x = localX(event);
+    if (drag.current != null) {
+      select({ first: timeAt(Math.min(x, drag.current)), last: timeAt(Math.max(x, drag.current)), left: Math.min(x, drag.current) });
+    } else if (!locked && x >= LEFT) {
+      const item = nearest(ordered, timeAt(x));
+      if (item && item.position !== row?.position) pick(item);
+    }
+  }
+  const label = (item: ChartRow) => relative ? `${item.clock > 0 ? '+' : ''}${number(item.clock, 2)} s · ${clockLabel(item.label)}` : clockLabel(item.label);
+  return <section className="chart-wrap" aria-label="Synchronized chart panes">
+    <div className="panel-head"><h2>{title ?? (scoring ? 'Synchronized replay' : 'Channel plots')}</h2>
+      <div className="inline">
+        <span className="count mono" data-retained={rows.length} data-plotted={rows.length}>{rows.length.toLocaleString()} observations</span>
+        <button className="compact" aria-pressed={locked} disabled={!rows.length} onClick={() => lock(!locked)}>{locked ? 'Unlock cursor' : 'Lock cursor'}</button>
+        <button className="compact" aria-pressed={brush} disabled={rows.length < 2} onClick={() => { useBrush(!brush); select(null); }}>Brush</button>
+        <button className="compact" disabled={!active} onClick={() => { setDomain(null); setVertical(1); select(null); }}>Reset zoom</button>
+      </div></div>
+    <div className="plot-area" ref={host}>
+      {!active || !lanes.length ? <p className="chart-empty">{active ? 'Select signals to plot.' : 'No observations in this view.'}</p> :
+        <canvas className="plot" ref={plot} style={{ height }} role="img" aria-label={lanes.map(lane => lane.label).join(', ')}
+          onPointerDown={event => { if (event.button === 0) { drag.current = localX(event); event.currentTarget.setPointerCapture(event.pointerId); } }}
+          onPointerMove={move}
+          onPointerCancel={() => { drag.current = null; select(null); }}
+          onLostPointerCapture={() => { drag.current = null; }}
+          onPointerUp={event => {
+            const start = drag.current;
+            drag.current = null;
+            if (start == null) return;
+            const stop = localX(event);
+            if (Math.abs(start - stop) > 5) {
+              if (!brush) { setDomain([timeAt(Math.min(start, stop)), timeAt(Math.max(start, stop))]); select(null); }
+            } else {
+              const item = nearest(ordered, timeAt(stop));
+              if (item) { pick(item); lock(true); }
+              select(null);
+            }
+          }} />}
+      {active && crosshair >= LEFT && crosshair <= width - RIGHT && <i className="plot-cursor" style={{ left: crosshair }} aria-hidden="true" />}
+      {active && selection && <i aria-hidden="true" className="plot-selection"
+        style={{ left: selection.left, width: (selection.last - selection.first) * (width - LEFT - RIGHT) / (active[1] - active[0]) }} />}
+    </div>
+    <div className="chart-foot">
+      <label>Inspect observation <input type="range" min="0" max={Math.max(0, rows.length - 1)} value={row ? rows.indexOf(row) : 0}
+        disabled={!rows.length} onChange={event => { const item = rows[Number(event.currentTarget.value)]; if (item) { pick(item); lock(true); } }} /></label>
+      <span className="mono">{row ? label(row) : 'No observation'}</span>
+    </div>
+    {selection && <p className="note mono">Range {number(selection.last - selection.first, 2)} s</p>}
+    {row && <div className="chart-values" role="group" aria-label="Selected numerical values">
+      {lanes.map(lane => <span key={lane.index}>{lane.label} <strong>{number(lane.read(row), 5)}</strong></span>)}
+      <span>{displayName(row.regime)} · {row.flag ? 'Quality flagged' : 'No quality flags'}</span>
+    </div>}
+    {!!overlays.length && <div className="chart-values">{overlays.map((overlay, i) =>
+      <span key={overlay.label}><b>{i + 1} · Dashed</b> {overlay.label}{!overlay.sameScoreScale && ' · Signals only'}</span>)}</div>}
+  </section>;
+}
