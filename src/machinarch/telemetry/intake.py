@@ -4,6 +4,7 @@ import json
 import os
 import sqlite3
 import stat
+import sys
 from collections.abc import Iterator
 from contextlib import contextmanager
 from pathlib import Path
@@ -14,6 +15,17 @@ from pydantic import Field, model_validator
 
 from machinarch.telemetry.acquire import Manifest, registry
 from machinarch.telemetry.metropt import CHANNELS
+
+if sys.platform == "win32":
+    from machinarch.telemetry.intake_windows import open_header, private_directory
+else:
+
+    def open_header(name: str, flags: int) -> int:
+        return os.open(name, flags | os.O_NOFOLLOW | os.O_NONBLOCK)
+
+    def private_directory(path: Path) -> bool:
+        return not (path.stat().st_mode & 0o077)
+
 
 MAX_DEVICES = 32
 MAX_RECORDS = 100_000
@@ -158,6 +170,8 @@ def _check_file(path: Path) -> None:
         return
     if not stat.S_ISREG(entry.st_mode) or entry.st_nlink != 1:
         raise IntakeError("unsafe_intake_file")
+    if sys.platform == "win32" and entry.st_file_attributes & stat.FILE_ATTRIBUTE_REPARSE_POINT:
+        raise IntakeError("unsafe_intake_file")
 
 
 class Intake:
@@ -169,8 +183,10 @@ class Intake:
         directory = registry(self.path.parent)
         if write:
             directory.mkdir(mode=0o700, parents=True, exist_ok=True)
-            if directory.stat().st_mode & 0o077:
-                raise IntakeError("unsafe_intake_directory")
+        if (write or (sys.platform == "win32" and self.path.exists())) and not private_directory(
+            directory
+        ):
+            raise IntakeError("unsafe_intake_directory")
         _check_file(self.path)
         for suffix in ("-wal", "-shm", "-journal"):
             _check_file(self.path.with_name(self.path.name + suffix))
@@ -185,11 +201,7 @@ class Intake:
             yield None
             return
         mode = "rw" if write else "ro"
-        with open(
-            self.path,
-            "rb",
-            opener=lambda name, flags: os.open(name, flags | os.O_NOFOLLOW | os.O_NONBLOCK),
-        ) as header:
+        with open(self.path, "rb", opener=open_header) as header:
             if header.read(20)[18:20] == b"\x02\x02":
                 raise IntakeError("unsupported_intake_journal")
         connection = sqlite3.connect(

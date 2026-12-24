@@ -1,11 +1,12 @@
 """Intake rejects conflicting data without moving the event-time boundary."""
 
-import select
 import sqlite3
 import subprocess
 import sys
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from queue import Queue
+from threading import Thread
 
 import pytest
 from fastapi.testclient import TestClient
@@ -95,6 +96,25 @@ def test_foreign_catalog_and_unit_checks(tmp_path: Path) -> None:
     assert store.path.read_bytes() == before
 
 
+def test_intake_rejects_unprotected_directory(tmp_path: Path) -> None:
+    store = Intake(tmp_path.resolve())
+    store.path.parent.mkdir(mode=0o777)
+    if sys.platform != "win32":
+        store.path.parent.chmod(0o777)
+    with pytest.raises(IntakeError, match="unsafe_intake_directory"):
+        store.register(profile())
+    assert not store.path.exists()
+
+
+def test_intake_rejects_linked_database(tmp_path: Path) -> None:
+    store = Intake(tmp_path.resolve())
+    store.register(profile())
+    link = tmp_path / "linked.sqlite3"
+    link.hardlink_to(store.path)
+    with pytest.raises(IntakeError, match="unsafe_intake_file"):
+        store.list()
+
+
 def test_duplicate_concurrent_append_is_serialized(tmp_path: Path) -> None:
     store = Intake(tmp_path.resolve())
     store.register(profile())
@@ -166,8 +186,11 @@ Intake(Path(sys.argv[1])).append(
     ) as child:
         try:
             assert child.stdout is not None
-            ready, _, _ = select.select([child.stdout], [], [], 10)
-            assert ready and child.stdout.readline().strip() == "written before commit"
+            lines: Queue[str] = Queue()
+            stream = child.stdout
+            reader = Thread(target=lambda: lines.put(stream.readline()), daemon=True)
+            reader.start()
+            assert lines.get(timeout=10).strip() == "written before commit"
         finally:
             child.kill()
         assert child.wait(timeout=10) != 0
