@@ -44,7 +44,7 @@ function nav(demo) {
   </div></header>`;
 }
 const footer = `<footer><div class="wrap footer-links">
-  <span>Machinarch · Local-first industrial telemetry</span>
+  <span>Machinarch v1.1.0 · Local-first industrial telemetry</span>
   <a href="/#documentation">Documentation</a>
   <a href="${github}">Source code</a>
   <a href="__WORKSTATION_URL__">Open Workstation</a>
@@ -86,6 +86,6 @@ export async function buildPresentation(target, workstationURL, pages = false) {
 if (import.meta.url === pathToFileURL(process.argv[1]).href) {
   const pages = process.argv.includes('--pages');
   const output = pages ? '../artifacts/presentation-pages' : '../artifacts/presentation-static';
-  const workstation = pages ? `${github}/blob/main/docs/install.md` : 'http://127.0.0.1:8765/workstation';
+  const workstation = pages ? `${github}/blob/v1.1.0/docs/install.md` : 'http://127.0.0.1:8765/workstation';
   await buildPresentation(resolve(output), workstation, pages);
 }

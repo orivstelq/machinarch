@@ -40,9 +40,9 @@ The capture uses the production replay cursor from the start of the frozen parti
 
 Foxglove and PlotJuggler place recorded-example access near the introduction. Siemens Senseye and AVEVA PI Vision explain the engineering problem before listing capabilities. DewesoftX shows the acquisition and analysis workflow through actual product imagery. ibaAnalyzer's indexed product and application descriptions emphasize measured traces, events and trends; the product page itself returned a challenge. Machinarch uses those presentation patterns with its own screenshots, copy and geometric identity.
 
-## Local verification artifacts
+## Historical 1.0 verification artifacts
 
-The opening page cites the V1.0.0 engineering baseline's 240 tests: 221 Pytest, 9 Vitest, 8 installed-wheel Playwright, and 2 headed Chrome checks. It labels the 660,116-row result as a local replay benchmark.
+The original opening page cited the V1.0.0 engineering baseline's 240 tests: 221 Pytest, 9 Vitest, 8 installed-wheel Playwright, and 2 headed Chrome checks. It labels the 660,116-row result as a local replay benchmark.
 
 The candidate's 23 original packaged workstation shell, asset and notice files are byte-identical. An A/B capture with the same verified runs, saved bundle and layouts in Chrome at 100% zoom produced seven identical screenshots. Dark Registry differed at four of 1,584,000 pixels with no visible layout change. The presentation theme setting is separate from the workstation's.
 

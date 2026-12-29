@@ -1,6 +1,6 @@
 # Changelog
 
-## 1.1.0rc1 (local)
+## 1.1.0
 
 - Use the same gap boundary for local import and causal scoring. Prevent reuse of an incompatible fit and check recorded numerical dependencies on equipment load.
 - Return profile-local query bounds, including microseconds and explicit ambiguity handling.

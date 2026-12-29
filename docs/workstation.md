@@ -87,3 +87,5 @@ IBM Plex Sans and IBM Plex Mono are local Latin WOFF2 builds from the locked Fon
 Developers can run `npm --prefix workstation run types:generate` after changing the committed OpenAPI contract. The focused verification workflow runs type checking, lint, Vitest, production build, npm audit, and real loopback Playwright tests. Run the separate accepted-artifact browser screenshots using `M5_ACCEPTED_CHECKOUT`, `M5_VISUAL_DIR`, and `M5_TEST_PYTHON` with the Playwright configuration. These measurements and screenshots stay local.
 
 The release includes a tested wheel workflow with no Node runtime requirement. [Release installation](install.md)
+
+For a 1.1.0 installation or rollback, follow the [upgrade procedure](candidate.md). The [recorded example](presentation.md) uses a fixed Synthetic PCA excerpt. It does not attach to the local service.

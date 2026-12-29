@@ -13,3 +13,7 @@
 - Machinarch trademark clearance remains unverified.
 
 [Security and trust model](security.md) · [Evaluation protocol](evaluation.md)
+
+## 1.1.0 upgrade considerations
+
+Old incident-number links need reselection when they lack the originating session or collector identity. Exact model dependencies and a corrected fractional gap boundary may require retaining the prior environment for older evidence. A collector's retained scores can expire before its observations. See the [upgrade and recovery procedure](candidate.md) and the [collector history bounds](intake.md#inspect-a-confirmation).

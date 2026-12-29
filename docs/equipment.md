@@ -82,7 +82,7 @@ Fit, internal monitor, validation and test are half-open ranges. The internal mo
 
 The score stream carries numeric quality codes, a score or an explicit unavailable reason, and alarm state. TCN provides signed residuals in the selected input units. CPU is the default; `--device mps` applies only to the TCN and may differ numerically. Other choices are `mad`, `ewma`, `pca`, `isolation-forest`, `constant`, and `seeded-random`. The equipment CLI is separate from the accepted replay and collector model registry. See [protocols and measured results](equipment-validation.md).
 
-## Clock and model compatibility in 1.1.0rc1
+## Clock and model compatibility in 1.1.0
 
 Registry supplies exact microsecond query strings. Offset inputs use UTC. Civil clocks stay civil. Zoned query fields use the declared IANA zone, while their plot ticks use UTC. If the default exclusive end falls in a repeated hour that cannot round-trip under the declared ambiguity rule, enter a resolvable upper bound. Never infer a zone for MetroPT-3 annotations.
 

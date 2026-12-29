@@ -67,3 +67,5 @@ Cases asks for up to 64 prior readings within the selected interval. The chart s
 Finalization scans only times strictly above the previous committed watermark and at or below the new one. The existing device/time index and transaction suffice. The old watermark can advance without a sample at that exact instant. On restart the same boundary applies. The database format and rollback procedure are unchanged. Keep the complete stopped workspace and verify the original model manifests before reconnecting.
 
 A collector case remains a bounded view. The retained score tail can expire while finalized readings still exist. Persistent replay reports require a verified replay bundle with matching provenance. No collector history is silently copied into the evidence store.
+
+The [1.1.0 qualification notes](candidate.md#evidence-behind-the-release) describe the reversed-batch measurement, commit distribution and limitations. No change to the SQLite format is needed.

@@ -83,6 +83,10 @@ def compatible_dependencies(recorded: dict[str, str], runtime: dict[str, str]) -
         ("0.1.0", "1.1.0rc1"),
         ("0.2.0", "1.1.0rc1"),
         ("1.0.0", "1.1.0rc1"),
+        ("0.1.0", "1.1.0"),
+        ("0.2.0", "1.1.0"),
+        ("1.0.0", "1.1.0"),
+        ("1.1.0rc1", "1.1.0"),
     }:
         return False
     return {**recorded, "machinarch": runtime["machinarch"]} == runtime

@@ -1,4 +1,8 @@
-# Machinarch 1.0.0 release candidate verification
+# Release verification
+
+For 1.1.0, see [upgrade notes, measurements and reproduction](candidate.md). The following record describes the earlier release.
+
+## Machinarch 1.0.0 release candidate verification
 
 The candidate is local on `release/machinarch-v1`, based on the accepted workstation commit `6d36b356b940a160b655b024be4a00b5f9bfd1cd`. It includes the bundled production workstation. The experimental `v0.1.0` tag remains unchanged. No publication or deployment forms part of this verification.
 
