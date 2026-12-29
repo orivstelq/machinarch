@@ -59,8 +59,10 @@ def intake_router(registry: Registry) -> APIRouter:
         identity: LiveID,
         after_ms: Annotated[int | None, Query(ge=0, le=4102444800000)] = None,
         limit: Annotated[int, Query(ge=1, le=MAX_PAGE)] = 48,
+        around_ms: Annotated[int | None, Query(ge=946684800000, le=4102444800000)] = None,
     ) -> History:
-        return intake_call(lambda: store().history(identity, after_ms, limit))
+        """Read the latest page, page forward or keep an event and its successors in view."""
+        return intake_call(lambda: store().history(identity, after_ms, limit, around_ms=around_ms))
 
     @router.post("/devices/{identity}/samples")
     def append(identity: LiveID, batch: Batch) -> WriteReceipt:

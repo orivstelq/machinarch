@@ -81,6 +81,13 @@ function draw(
     ctx.fillStyle = muted; ctx.textAlign = i === 0 ? 'left' : i === ticks ? 'right' : 'center';
     ctx.fillText(relative ? `${time > 0 ? '+' : ''}${number(time, 0)} s` : new Date(time * 1000).toISOString().slice(span >= 86400 ? 5 : 11, span >= 86400 ? 16 : 19), px, height - 8);
   }
+  if (relative && domain[0] <= 0 && domain[1] >= 0) {
+    ctx.save();
+    ctx.setLineDash([3, 3]);
+    ctx.strokeStyle = color('--ink-primary');
+    ctx.beginPath(); ctx.moveTo(x(0), TOP); ctx.lineTo(x(0), startAxis); ctx.stroke();
+    ctx.restore();
+  }
   const threshold = visible.find(row => row.threshold != null)?.threshold;
   for (const lane of lanes) {
     const top = TOP + lane.index * laneHeight, bottom = top + laneHeight;
@@ -226,13 +233,14 @@ export function Charts({
       const next = Math.max(span * .01, Math.min(full[1] - full[0], span * scale));
       if (next >= full[1] - full[0]) { setDomain(null); return; }
       const start = Math.max(full[0], Math.min(full[1] - next, active[0] + ratio * (span - next)));
-      setDomain([start, start + next]);
+      if (start + next > start) setDomain([start, start + next]);
     }
     node.addEventListener('wheel', wheel, { passive: false });
     return () => node.removeEventListener('wheel', wheel);
   }, [active, full, width]);
   const row = rows.find(item => item.position === (selectedPosition ?? cursor)) ??
     (relative ? nearest(ordered, 0) : rows.at(-1));
+  const confirmation = relative ? ordered.find(item => item.clock === 0) : undefined;
   const crosshair = row && active ? LEFT + (row.clock - active[0]) / (active[1] - active[0]) * (width - LEFT - RIGHT) : -1;
   const timeAt = (position: number) => active
     ? active[0] + Math.max(0, Math.min(1, (position - LEFT) / (width - LEFT - RIGHT))) * (active[1] - active[0])
@@ -253,6 +261,10 @@ export function Charts({
     <div className="panel-head"><h2>{title ?? (scoring ? 'Synchronized replay' : 'Channel plots')}</h2>
       <div className="inline">
         <span className="count mono" data-retained={rows.length} data-plotted={rows.length}>{rows.length.toLocaleString()} observations</span>
+        {confirmation && <button className="compact" aria-label="Inspect detector confirmation" onClick={() => {
+          pick(confirmation); lock(true); select(null);
+          if (domain && (domain[0] > 0 || domain[1] < 0)) setDomain(null);
+        }}>t = 0</button>}
         <button className="compact" aria-pressed={locked} disabled={!rows.length} onClick={() => lock(!locked)}>{locked ? 'Unlock cursor' : 'Lock cursor'}</button>
         <button className="compact" aria-pressed={brush} disabled={rows.length < 2} onClick={() => { useBrush(!brush); select(null); }}>Brush</button>
         <button className="compact" disabled={!active} onClick={() => { setDomain(null); setVertical(1); select(null); }}>Reset zoom</button>
@@ -270,7 +282,11 @@ export function Charts({
             if (start == null) return;
             const stop = localX(event);
             if (Math.abs(start - stop) > 5) {
-              if (!brush) { setDomain([timeAt(Math.min(start, stop)), timeAt(Math.max(start, stop))]); select(null); }
+              if (!brush) {
+                const lo = timeAt(Math.min(start, stop)), hi = timeAt(Math.max(start, stop));
+                if (hi > lo) setDomain([lo, hi]);
+                select(null);
+              }
             } else {
               const item = nearest(ordered, timeAt(stop));
               if (item) { pick(item); lock(true); }
@@ -289,7 +305,8 @@ export function Charts({
     {selection && <p className="note mono">Range {number(selection.last - selection.first, 2)} s</p>}
     {row && <div className="chart-values" role="group" aria-label="Selected numerical values">
       {lanes.map(lane => <span key={lane.index}>{lane.label} <strong>{number(lane.read(row), 5)}</strong></span>)}
-      <span>{displayName(row.regime)} · {row.flag ? 'Quality flagged' : 'No quality flags'}</span>
+      {scoring && row.score == null && <span>Score unavailable · {displayName(row.scoreReason ?? 'reason_unreported')}</span>}
+      <span>{displayName(row.regime)} · {row.gap ? 'Clock discontinuity' : row.flag ? 'Quality flagged' : 'No quality flags'}</span>
     </div>}
     {!!overlays.length && <div className="chart-values">{overlays.map((overlay, i) =>
       <span key={overlay.label}><b>{i + 1} · Dashed</b> {overlay.label}{!overlay.sameScoreScale && ' · Signals only'}</span>)}</div>}

@@ -11,7 +11,6 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from typing import Annotated, Literal, cast
 
-import polars as pl  # noqa: E402 - ingest configures the native thread pool first.
 from pydantic import Field, TypeAdapter
 
 from machinarch.config import ResourceLimits
@@ -44,6 +43,10 @@ from machinarch.telemetry.storage import (
     engine,
     part_name,
 )
+
+# isort: split
+# Import after ingest sets the default native thread limit.
+import polars as pl
 
 type Row = tuple[object, ...]
 type SourceFormat = Literal["csv", "parquet"]
@@ -154,6 +157,7 @@ class OrderedRows:
         self.streak = [0] * len(self.names)
         self.quality = [Counter[int]() for _ in self.names]
         self.regimes = Counter[str]()
+        self.gap_limit = profile.gap_limit_us
         self.previous_clock: int | None = None
         self.previous: Row = ()
         self.previous_values: tuple[float | None, ...] = ()
@@ -170,7 +174,7 @@ class OrderedRows:
         for totals, code in zip(self.quality, codes, strict=True):
             totals[code] += 1
         delta = 0 if self.previous_clock is None else clock - self.previous_clock
-        gap = delta > self.profile.cadence_s * 1_000_000 * self.profile.gap_factor
+        gap = delta > self.gap_limit
         if gap and self.profile.gap_policy == "reject":
             raise DatasetError(f"profile rejects a clock gap at source row {row[0]}")
         self.gaps += gap

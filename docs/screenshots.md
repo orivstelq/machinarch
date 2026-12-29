@@ -1,4 +1,4 @@
-# Machinarch 1.0 workstation screenshots
+# Machinarch 1.1.0rc1 workstation screenshots
 
 Captured from the installed wheel in Google Chrome. The Synthetic case comparison uses verified exports from the same replay, aligned at detector confirmation. Validation displays a saved equipment benchmark; Registry displays a generated pump fixture.
 

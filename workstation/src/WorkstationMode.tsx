@@ -1,3 +1,4 @@
+import { replaySelection } from './case-links';
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import type { Channel, Control, Frame, RunMetadata, Session, SessionOpen } from './api';
@@ -312,10 +313,10 @@ function Replay({ suggested, clock, requestedPartition }: {
     </Panel>
     <div className="readouts">
       <div><span>Source clock</span><strong className="mono">{frame ? clockLabel(frame.source_timestamp) : 'Awaiting replay'}</strong><small>{active?.dataset === 'metropt3' ? 'Civil source clock · timezone unresolved' : active ? 'Synthetic UTC' : 'No replay session'}</small></div>
-      <div><span>Regime / observation</span><strong>{frame ? displayName(frame.regime) : 'Unavailable'}</strong><small>{active ? `Position ${number(active.position, 0)} · generation ${active.generation}` : 'Open a saved replay'}</small></div>
+      <div><span>Regime {frame ? '· cursor ' + number(frame.position, 0) : '/ observation'}</span><strong>{frame ? displayName(frame.regime) : 'Unavailable'}</strong><small>{active ? `Position ${number(active.position, 0)} · generation ${active.generation}` : 'Open a saved replay'}</small></div>
       <div><span>Anomaly score</span><strong className="mono">{number(frame?.score, 4)}</strong><small>{frame?.score_unavailable_reason ? displayName(frame.score_unavailable_reason) : `Frozen threshold ${number(frame?.threshold ?? thresholds.threshold, 4)}`}</small></div>
       <div><span>Incident state</span><strong className={frame?.incident_state === 'confirmed' ? 'alert' : ''}>{frame ? displayName(frame.incident_state) : 'Unavailable'}</strong>
-        {currentCase ? <Link id="cursor-case" to={`/cases?incident=${currentCase.id}`}>Open incident case · E</Link> : <small>{state.incidents.length} retained in generation {active?.generation ?? '—'}</small>}</div>
+        {currentCase && active ? <Link id="cursor-case" to={'/cases?' + new URLSearchParams(replaySelection(active, currentCase.id))}>Open incident case · E</Link> : <small>{state.incidents.length} retained in generation {active?.generation ?? '—'}</small>}</div>
     </div>
     {state.historyBreak && <p className="notice">{state.historyBreak}</p>}
     <EngineeringSplit left={left && <SignalTree channels={state.engine?.channels ?? []} selected={signals} row={row} rows={rows}

@@ -1,6 +1,6 @@
 ![Machinarch](assets/brand-v2/wordmark.svg)
 
-# Machinarch 1.0
+# Machinarch 1.1.0rc1
 
 Machinarch is a local workstation for investigating multichannel machine telemetry. Use it to replay recorded signals, inspect whether an alarm coincided with missing data or a regime change, and hand off an investigation with a printable report and a verifiable evidence bundle.
 
@@ -19,7 +19,9 @@ The public demo plays recorded Synthetic telemetry without installing anything. 
 
 ## Install and run
 
-Use the [V1.0.0 wheel](https://github.com/orivstelq/machinarch/releases/tag/v1.0.0) with the [wheel installation guide](docs/install.md#wheel-install), or build from the V1.0.0 source with CPython 3.12, uv, Node.js 24.14.1 and npm 11.11.0.
+This branch is a local release candidate. The [published version](https://github.com/orivstelq/machinarch/releases/tag/v1.0.0) remains 1.0.0. For the candidate, use the [local wheel instructions](docs/install.md#wheel-install) or build this source with CPython 3.12, uv, Node.js 24.14.1 and npm 11.11.0.
+
+[Candidate changes and qualification procedure](docs/candidate.md)
 
 ```sh
 uv sync --locked
@@ -66,7 +68,7 @@ For a live example, use the [synthetic HTTP collector walkthrough](docs/intake.m
 
 ## Evidence and limitations
 
-The approved presentation candidate passed 221 Python tests, 9 frontend unit tests, 9 installed-wheel browser tests, one standalone browser test, and two headed Chrome checks. Its 660,116-observation MetroPT-3 replay completed in 78.35 seconds on the verification machine with 2,048 retained chart rows and 34.3 MiB sampled peak JavaScript heap. These are local verification results.
+The historical 1.0 presentation candidate passed 221 Python tests, 9 frontend unit tests, 9 installed-wheel browser tests, one standalone browser test, and two headed Chrome checks. Its 660,116-observation MetroPT-3 replay completed in 78.35 seconds on the verification machine with 2,048 retained chart rows and 34.3 MiB sampled peak JavaScript heap. These are local verification results.
 
 All five accepted CPU detectors reproduced their saved scores, coverage and finalized incidents across 660,116 frozen MetroPT-3 test observations in the recorded parity check. On the original and fresh Synthetic tests, the accepted seed-1749 TCN recorded 2/4 post-onset matches on each (average precision 0.943 and 0.937); PCA recorded 1/4 on each. The **dynamic equipment TCN is experimental and unpromoted**: it recorded 0/4 on both Synthetic tests and 0/2 conditional MetroPT-3 matches. Validation thresholds are frozen before held-out evaluation. [Evaluation protocol](docs/evaluation.md) · [Equipment results](docs/equipment-validation.md) · [Release measurements](docs/release-verification.md)
 

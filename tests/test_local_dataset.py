@@ -253,3 +253,70 @@ def test_native_parquet_clock_and_digital_types(tmp_path: Path, pump: EquipmentP
     data.with_columns(pl.col("time").cast(pl.Datetime("ns", time_zone="UTC"))).write_parquet(source)
     with pytest.raises(DatasetError, match="up to microsecond precision"):
         import_local(tmp_path, "nanosecond", source, pump, limits, origin="fixture")
+
+
+def test_zoned_query_bounds_round_trip_and_refuse_wrong_fold() -> None:
+    from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+
+    try:
+        ZoneInfo("America/New_York")
+    except ZoneInfoNotFoundError:
+        pytest.skip("system IANA zone data unavailable")
+    zone = ClockPolicy(column="time", basis="zoned", timezone="America/New_York")
+    utc = ClockPolicy(column="time", basis="offset")
+    start = utc.coordinate("2025-01-01T05:00:00.000023Z")
+    assert zone.query_text(start) == "2025-01-01T00:00:00.000023"
+    assert utc.query_text(start) == "2025-01-01T05:00:00.000023Z"
+    repeated = utc.coordinate("2025-11-02T06:30:00Z")
+    assert zone.query_text(repeated) is None
+    assert zone.model_copy(update={"ambiguity": "earlier"}).query_text(repeated) is None
+    assert (
+        zone.model_copy(update={"ambiguity": "later"}).query_text(repeated)
+        == "2025-11-02T01:30:00.000000"
+    )
+
+
+@pytest.mark.parametrize(
+    ("cadence", "delta", "gap"),
+    [(1.6e-6, 3, True), (2.4e-6, 3, False), (2.4e-6, 4, True), (3.4e-6, 5, False)],
+)
+def test_gap_agreement(
+    tmp_path: Path, pump: EquipmentProfile, cadence: float, delta: int, gap: bool
+) -> None:
+    import hashlib
+
+    from machinarch.learning.equipment import CausalWindows, Layout
+
+    profile = pump.model_copy(update={"cadence_s": cadence})
+    source = tmp_path / "pump.csv"
+    with source.open("w", newline="") as stream:
+        writer = csv.writer(stream)
+        writer.writerow(HEADER)
+        for i in [*range(12), 11 + delta]:
+            writer.writerow((f"2026-01-01T00:00:00.{i:06d}Z", "20", "5", "1", "1"))
+    limits = ResourceLimits(max_batch_rows=32, max_workers=1, max_memory_mib=128)
+    manifest = import_local(tmp_path, "pump", source, profile, limits, origin="fixture")
+    assert manifest.summary.gaps == int(gap)
+    layout = Layout(profile)
+    windows = CausalWindows(layout)
+    for n, i in enumerate([*range(12), 11 + delta]):
+        result = windows.update(layout.reading(n + 1, i, (20.0, 5.0, 1.0, 1.0, 15.0), (0,) * 5))
+    assert (result.values is None) == gap
+    old = hashlib.sha256(profile.model_dump_json().encode()).hexdigest()
+    assert (layout.identity == old) == (layout.gap == int(layout.cadence * profile.gap_factor))
+
+
+def test_direct_import_configures_polars_before_pool_initialization() -> None:
+    import os
+    import subprocess
+    import sys
+
+    program = (
+        "from machinarch.telemetry import local; import polars as pl; print(pl.thread_pool_size())"
+    )
+    env = os.environ.copy()
+    env.pop("POLARS_MAX_THREADS", None)
+    result = subprocess.run(
+        [sys.executable, "-c", program], env=env, capture_output=True, text=True, check=True
+    )
+    assert result.stdout.strip() == "1"

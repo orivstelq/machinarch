@@ -59,7 +59,7 @@ class Layout:
         self.names = tuple(item.name for item in profile.signals)
         self.indexes = tuple(self.names.index(name) for name in profile.model_inputs)
         self.cadence = round(profile.cadence_s * SECOND)
-        self.gap = int(self.cadence * profile.gap_factor)
+        self.gap = profile.gap_limit_us
         self.width = len(self.indexes)
         self.regimes = (
             external_regimes or tuple(rule.name for rule in profile.regimes) or ("normal",)
@@ -67,6 +67,10 @@ class Layout:
         self.reset_on_regime_change = not external_regimes
         # The exact profile pins units, ordered inputs, derivations, cadence and rules.
         contract = profile.model_dump_json().encode()
+        # Older fits rounded cadence before applying the factor. Bind the new
+        # boundary only where that changed eligibility for an integer delta.
+        if self.gap != int(self.cadence * profile.gap_factor):
+            contract += logical_bytes(("gap_limit_us", self.gap))
         if external_regimes:
             contract += logical_bytes(external_regimes)
         self.identity = hashlib.sha256(contract).hexdigest()

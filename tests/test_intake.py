@@ -201,3 +201,37 @@ Intake(Path(sys.argv[1])).append(
     final = recovered.flush(_DEVICE, Flush(expected_revision=2))
     assert final.finalized == 1
     assert [row.event_id for row in recovered.history(_DEVICE, None, 2).items] == ["n1", "n9"]
+
+
+def test_dense_context_keeps_confirmation_and_only_finalized_samples(tmp_path: Path) -> None:
+    store = Intake(tmp_path.resolve())
+    store.register(profile())
+    for start in range(0, 256, 16):
+        store.append(_DEVICE, Batch(items=[sample(i) for i in reversed(range(start, start + 16))]))
+    anchor = _CLOCK + 180000
+    assert store.history(_DEVICE, _CLOCK, 128).items[-1].event_ms < anchor
+    page = store.history(_DEVICE, _CLOCK, 128, around_ms=anchor)
+    assert [x.event_id for x in page.items] == [f"n{i}" for i in range(116, 244)]
+    assert store.history(_DEVICE, None, 1, around_ms=anchor).items[0].event_id == "n180"
+    assert [x.event_id for x in store.history(_DEVICE, anchor - 1, 3, around_ms=anchor).items] == [
+        "n180",
+        "n181",
+        "n182",
+    ]
+    assert store.history(_DEVICE, None, 2, around_ms=_CLOCK + 254000).items[-1].event_id == "n253"
+    with pytest.raises(IntakeError, match="invalid_history_interval"):
+        store.history(_DEVICE, anchor, 2, around_ms=anchor)
+    with pytest.raises(IntakeError, match="invalid_history_limit"):
+        store.history(_DEVICE, None, 129)
+
+
+def test_watermark_can_advance_without_finalizing_a_row(tmp_path: Path) -> None:
+    store = Intake(tmp_path.resolve())
+    store.register(profile())
+    first = store.append(_DEVICE, Batch(items=[sample(3)]))
+    assert first.watermark_ms == _CLOCK + 1500 and first.finalized == 0
+    resumed = Intake(tmp_path.resolve())
+    second = resumed.append(_DEVICE, Batch(items=[sample(2), sample(5)]))
+    assert second.finalized == 2
+    resumed.flush(_DEVICE, Flush(expected_revision=second.revision))
+    assert [row.event_id for row in store.history(_DEVICE, None, 10).items] == ["n2", "n3", "n5"]

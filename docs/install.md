@@ -8,7 +8,7 @@ On macOS, use a native ARM64 terminal and Python when running on Apple Silicon. 
 
 ## Source install
 
-From the local V1.0 release candidate checkout:
+From the candidate checkout, run the following commands.
 
 ```sh
 uv sync --locked
@@ -33,10 +33,10 @@ The source distribution supplies the configuration and locked runtime dependency
 ```sh
 release_commit=$(git rev-parse HEAD)
 cd dist
-tar -xzf machinarch-1.0.0.tar.gz
-uv sync --project machinarch-1.0.0 --locked --no-dev --no-install-project
-uv pip install --python machinarch-1.0.0/.venv --no-deps machinarch-1.0.0-py3-none-any.whl
-cd machinarch-1.0.0
+tar -xzf machinarch-1.1.0rc1.tar.gz
+uv sync --project machinarch-1.1.0rc1 --locked --no-dev --no-install-project
+uv pip install --python machinarch-1.1.0rc1/.venv --no-deps machinarch-1.1.0rc1-py3-none-any.whl
+cd machinarch-1.1.0rc1
 .venv/bin/machinarch check-config --config machinarch.toml
 .venv/bin/machinarch doctor
 .venv/bin/machinarch train synthetic --detector pca --revision "$release_commit"
@@ -79,4 +79,4 @@ The candidate source distribution includes the production frontend and can be in
 
 ## Opening previous model artifacts
 
-The 1.0.0 loader accepts the 0.1.0 and 0.2.0 classical and neural artifact formats for the existing frozen protocols. It checks numerical dependency versions, tensor or array layout, model metadata digest, training identity and protocol identity. Keep the original run directory and manifests intact. A different numerical dependency set requires the original locked environment.
+The 1.1.0rc1 loader accepts the 0.1.0, 0.2.0 and 1.0.0 classical and neural artifact formats for the existing frozen protocols. It checks numerical dependency versions, tensor or array layout, model metadata digest, training identity and protocol identity. Keep the original run directory and manifests intact. A different numerical dependency set requires the original locked environment.

@@ -57,3 +57,13 @@ The SQLite rollback-journal transaction records acceptance and finalization toge
 Missing values become null, and an actual zero remains valid. Digital observations outside 0 and 1 and analog values outside a registered range have a null quality projection. A gap is an observed interval longer than 1.5 times the declared cadence. This duration cannot establish exactly how many samples were lost. A flatline retains its numeric reading, resets at a gap or invalid observation, and suggests inspection. A declared limit is an operator's rule, not a vendor's safety threshold. Model scores are separate from sensor quality. Monitoring causes no automatic equipment action.
 
 The revision and clock record observed ordering. They establish no authenticity beyond the trusted local collector credential. Keep raw sample databases and exported evidence out of source control.
+
+## Inspect a confirmation
+
+Use `GET /api/v1/intake/devices/{identity}/samples` with an optional `around_ms` UTC epoch millisecond anchor. A single read transaction selects at most half the requested limit immediately before the anchor, then uses the remaining slots for finalized readings at or after it. The default limit is 48 and the maximum is 128. An optional exclusive `after_ms` floor must precede the anchor. No interpolation fills a missing anchor. Omit the anchor for the existing latest-page or forward-cursor behavior.
+
+Cases asks for up to 64 prior readings within the selected interval. The chart separates a missing score projection from a detector rejection. A fresh monitor and the samples page can reflect different committed positions. Incoming telemetry displays a current score only for the same event time as the latest finalized sample. A failed refresh leaves a warning beside the last successful data.
+
+Finalization scans only times strictly above the previous committed watermark and at or below the new one. The existing device/time index and transaction suffice. The old watermark can advance without a sample at that exact instant. On restart the same boundary applies. The database format and rollback procedure are unchanged. Keep the complete stopped workspace and verify the original model manifests before reconnecting.
+
+A collector case remains a bounded view. The retained score tail can expire while finalized readings still exist. Persistent replay reports require a verified replay bundle with matching provenance. No collector history is silently copied into the evidence store.

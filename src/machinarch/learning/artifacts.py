@@ -76,7 +76,14 @@ def compatible_dependencies(recorded: dict[str, str], runtime: dict[str, str]) -
     if recorded == runtime:
         return True
     pair = (recorded.get("machinarch"), runtime.get("machinarch"))
-    if pair not in {("0.1.0", "0.2.0"), ("0.1.0", "1.0.0"), ("0.2.0", "1.0.0")}:
+    if pair not in {
+        ("0.1.0", "0.2.0"),
+        ("0.1.0", "1.0.0"),
+        ("0.2.0", "1.0.0"),
+        ("0.1.0", "1.1.0rc1"),
+        ("0.2.0", "1.1.0rc1"),
+        ("1.0.0", "1.1.0rc1"),
+    }:
         return False
     return {**recorded, "machinarch": runtime["machinarch"]} == runtime
 

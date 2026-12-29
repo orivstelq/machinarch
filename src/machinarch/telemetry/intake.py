@@ -316,28 +316,49 @@ class Intake:
             else:
                 connection.execute("INSERT OR REPLACE INTO monitor VALUES (1, ?)", (binding,))
 
-    def history(self, device: str, after_ms: int | None, limit: int) -> History:
+    def history(
+        self, device: str, after_ms: int | None, limit: int, *, around_ms: int | None = None
+    ) -> History:
+        if not 1 <= limit <= MAX_PAGE:
+            raise IntakeError("invalid_history_limit", 422)
         with self.connect(write=False) as connection:
             if connection is None:
                 raise IntakeError("device_not_found", 404)
             row = self._row(connection, device)
-            bounds = (
-                "ORDER BY event_ms DESC"
-                if after_ms is None
-                else "AND event_ms > ? ORDER BY event_ms ASC"
-            )
-            params = (device, limit) if after_ms is None else (device, after_ms, limit)
-            observations = connection.execute(
+            select = (
                 "SELECT event_id,event_ms,quality,gap_ms FROM observation "
-                "WHERE device=? AND quality IS NOT NULL " + bounds + " LIMIT ?",
-                params,
+                "WHERE device=? AND quality IS NOT NULL "
             )
+            if around_ms is not None:
+                # One read snapshot. Reserve at least half the page for the
+                # anchor and its successors, even with dense earlier samples.
+                floor = after_ms if after_ms is not None else 0
+                if floor >= around_ms:
+                    raise IntakeError("invalid_history_interval", 422)
+                observations = connection.execute(
+                    select + "AND event_ms>? AND event_ms<? ORDER BY event_ms DESC LIMIT ?",
+                    (device, floor, around_ms, limit // 2),
+                ).fetchall()
+                observations.reverse()
+                observations.extend(
+                    connection.execute(
+                        select + "AND event_ms>=? ORDER BY event_ms LIMIT ?",
+                        (device, around_ms, limit - len(observations)),
+                    )
+                )
+            elif after_ms is None:
+                observations = connection.execute(
+                    select + "ORDER BY event_ms DESC LIMIT ?", (device, limit)
+                ).fetchall()
+                observations.reverse()
+            else:
+                observations = connection.execute(
+                    select + "AND event_ms>? ORDER BY event_ms LIMIT ?", (device, after_ms, limit)
+                ).fetchall()
             items = [
                 Observation(event_id=id_, event_ms=ms, readings=json.loads(quality), gap_ms=gap)
                 for id_, ms, quality, gap in observations
             ]
-            if after_ms is None:
-                items.reverse()
             return History(device=self._view(row), items=items)
 
     def append(self, device: str, batch: Batch) -> WriteReceipt:
@@ -438,10 +459,13 @@ class Intake:
     ) -> int:
         state: dict[str, tuple[float, int]] = json.loads(device["state"])
         last = device["last_ms"]
+        # The previous watermark is inclusive and committed atomically with
+        # quality. No pending event can be at or below that boundary.
+        floor = device["watermark_ms"] or 0
         rows = connection.execute(
             "SELECT event_id,event_ms,payload FROM observation "
-            "WHERE device=? AND event_ms<=? AND quality IS NULL ORDER BY event_ms",
-            (profile.id, watermark),
+            "WHERE device=? AND event_ms>? AND event_ms<=? AND quality IS NULL ORDER BY event_ms",
+            (profile.id, floor, watermark),
         ).fetchall()
         for id_, ms, payload in rows:
             values: dict[str, float | None] = json.loads(payload)

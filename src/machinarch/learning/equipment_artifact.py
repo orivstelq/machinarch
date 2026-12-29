@@ -10,7 +10,7 @@ from pydantic import Field, JsonValue
 from safetensors.numpy import load as load_arrays
 from safetensors.numpy import save_file as save_arrays
 
-from machinarch.learning.artifacts import SHA
+from machinarch.learning.artifacts import SHA, compatible_dependencies
 from machinarch.learning.detectors import CLASSICAL, REFERENCES, DetectorId, State
 from machinarch.learning.equipment import ALGORITHM, BATCH, EquipmentModel, Layout, numeric_model
 from machinarch.learning.protocol import PROTOCOL_SHA256, Protocol
@@ -167,6 +167,7 @@ def load(folder: Path, layout: Layout, protocol: Protocol) -> tuple[EquipmentMod
     meta = Artifact.model_validate_json(blob)
     if (
         meta.profile_sha256 != layout.identity
+        or not compatible_dependencies(meta.dependencies, neural_dependencies())
         or meta.protocol_sha256 != PROTOCOL_SHA256
         or meta.experiment_sha256 != EXPERIMENT_SHA256
         or meta.threshold != meta.calibration.get("threshold")

@@ -203,3 +203,26 @@ test('recovers an expired event cursor while preserving actual retained incident
   }
   expect(streams).toBeGreaterThanOrEqual(2);
 });
+
+test('zoned profile keeps local query bounds and microseconds', async ({ page }) => {
+  await connect(page, '/registry');
+  await page.getByLabel('Dataset identifier').fill('zoned-pump');
+  await page.getByLabel('Source provenance').fill('Synthetic civil time fixture');
+  await page.getByLabel('Equipment profile JSON').fill(JSON.stringify({
+    schema_version: 1, equipment_id: 'pump', display_name: 'Zoned pump',
+    clock: { column: 'time', basis: 'zoned', timezone: 'America/New_York' }, cadence_s: 1, gap_factor: 1.5,
+    channels: [{ name: 'pressure', column: 'bar', unit: 'bar', kind: 'analog', subsystem: 'pump' }],
+    model_inputs: ['pressure'],
+  }));
+  await page.locator('input[type=file]').setInputFiles({
+    name: 'zoned.csv', mimeType: 'text/csv',
+    buffer: Buffer.from('time,bar\n2025-01-01T03:00:00.000045,4.2\n2025-01-01T03:00:01.000045,4.4\n'),
+  });
+  await page.getByRole('button', { name: 'Import and verify' }).click();
+  await expect(page.getByText('Verified 2 observations.')).toBeVisible();
+  await page.getByRole('link', { name: 'Open historical range' }).click();
+  await expect(page.getByLabel('Source start')).toHaveValue('2025-01-01T03:00:00.000045');
+  await expect(page.getByLabel('Source end')).toHaveValue('2025-01-01T03:00:01.000046');
+  await page.getByRole('button', { name: 'Query local telemetry' }).click();
+  await expect(page.locator('[data-retained="2"]')).toBeVisible();
+});

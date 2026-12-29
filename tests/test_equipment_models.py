@@ -1,5 +1,6 @@
 """New model artifacts, causal leakage guards and evaluation semantics."""
 
+import json
 from collections.abc import Iterator
 from dataclasses import replace
 from pathlib import Path
@@ -103,6 +104,14 @@ def test_equipment_fit_ignores_future_and_freezes_compatible_weights(tmp_path: P
     incompatible = Layout(layout.profile.model_copy(update={"model_inputs": ("inlet", "outlet")}))
     with pytest.raises(DatasetError, match="incompatible"):
         load(left / "mad", incompatible, protocol)
+    metadata = left / "mad" / "artifact.json"
+    raw = metadata.read_bytes()
+    changed = json.loads(raw)
+    changed["dependencies"]["numpy"] = "different"
+    metadata.write_text(json.dumps(changed))
+    with pytest.raises(DatasetError, match="incompatible"):
+        load(left / "mad", layout, protocol)
+    metadata.write_bytes(raw)
     weights = left / "mad" / "weights.safetensors"
     weights.write_bytes(weights.read_bytes() + b"x")
     with pytest.raises(DatasetError, match="integrity"):
