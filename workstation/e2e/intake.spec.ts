@@ -51,7 +51,17 @@ test('follow a scored collector through a finalized incident', async ({ page, re
   if (!location) throw new Error('Missing isolated collector test credential');
   const token = (await readFile(join(root, location, 'credential'), 'ascii')).trim();
   const headers = { Authorization: 'Bearer ' + token, 'X-Machinarch-Intent': 'control' };
-  const runs: components['schemas']['RunPage'] = await (await request.get('/api/v1/runs', { headers })).json();
+  // A preceding page can still occupy the shared 250 ms inventory read window.
+  const inventory = () => request.get('/api/v1/runs', { headers });
+  let response = await inventory();
+  for (let retry = 1; response.status() === 429 && retry <= 3; retry++) {
+    expect(await response.json()).toMatchObject({ error: { code: 'operation_rate_limited' } });
+    await response.dispose();
+    await new Promise(resolve => setTimeout(resolve, 400 * retry));
+    response = await inventory();
+  }
+  expect(response.status()).toBe(200);
+  const runs: components['schemas']['RunPage'] = await response.json();
   const run = runs.items.find(item => item.dataset === 'synthetic' && item.detectors.includes('pca'));
   if (!run) throw new Error('Missing Synthetic PCA fixture');
   const device = 'scored-fixture';
