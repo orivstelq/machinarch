@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; connect-src 'none'; base-uri 'none'; form-action 'none'">
-  <title>Machinarch · Industrial telemetry and anomaly detection</title>
+  <title>Machinarch v1.1.0 · Industrial telemetry and anomaly detection</title>
   <meta name="description" content="Analyze machine signals, investigate incidents, and evaluate detection models.">
   <link rel="icon" href="./presentation-assets/favicon.svg">
   <link rel="stylesheet" href="./presentation-assets/product.css">
@@ -31,7 +31,7 @@
       <p class="lead">Analyze machine signals, investigate incidents, and evaluate detection models.</p>
       <div class="actions">
         <a class="button primary" href="./demo/">Explore demo</a>
-        <a class="button" href="https://github.com/orivstelq/machinarch/releases/tag/v1.0.0">Download</a>
+        <a class="button" href="https://github.com/orivstelq/machinarch/releases/tag/v1.1.0">Download v1.1.0</a>
       </div>
       <figure class="hero-image">
         <a href="./presentation-assets/workstation-alabaster.png" class="full-image">
@@ -43,13 +43,18 @@
     <section class="documentation" id="documentation" aria-labelledby="docs-title">
       <h2 id="docs-title">Documentation</h2>
       <div>
-        <p>The authenticated workstation runs locally.</p>
+        <p>The authenticated workstation runs locally. Install the 1.1.0 wheel with CPython 3.12 and the locked dependencies from its source archive. The recorded demo runs entirely in your browser.</p>
         <ul class="docs-links">
-          <li><a href="https://github.com/orivstelq/machinarch/blob/v1.0.0/docs/install.md">Installation and launch</a></li>
-          <li><a href="https://github.com/orivstelq/machinarch/blob/v1.0.0/docs/architecture.md">Architecture</a></li>
-          <li><a href="https://github.com/orivstelq/machinarch/blob/v1.0.0/docs/evaluation.md">Evaluation</a></li>
-          <li><a href="https://github.com/orivstelq/machinarch/blob/v1.0.0/docs/limitations.md">Known limitations</a></li>
+          <li><a href="https://github.com/orivstelq/machinarch/blob/v1.1.0/docs/install.md">Installation and launch</a></li>
+          <li><a href="https://github.com/orivstelq/machinarch/blob/v1.1.0/docs/architecture.md">Architecture</a></li>
+          <li><a href="https://github.com/orivstelq/machinarch/blob/v1.1.0/docs/evaluation.md">Evaluation</a></li>
+          <li><a href="https://github.com/orivstelq/machinarch/blob/v1.1.0/docs/limitations.md">Known limitations</a></li>
+          <li><a href="https://github.com/orivstelq/machinarch/blob/v1.1.0/CHANGELOG.md">Changelog</a></li>
+          <li><a href="https://github.com/orivstelq/machinarch/blob/v1.1.0/docs/candidate.md">Benchmark method and upgrade guide</a></li>
         </ul>
+        <p>Version 1.1.0 aligns profile clocks, limits collector processing to newly finalized readings and keeps case links tied to the original investigation.</p>
+        <p>In four paired Apple M2 trials with 8,192 synthetic readings, median local collector throughput rose from 8,258 rows/s in 1.0.0 to 19,541 in 1.1.0rc1. The median commit time for the last 64 batches fell from 2.858 to 0.801 ms.</p>
+        <p>MetroPT-3 event timing remains conditional. The experimental equipment model remains unpromoted. Machinarch supports investigation only and has no control or safety function.</p>
       </div>
     </section>
   </main>
