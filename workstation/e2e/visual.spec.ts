@@ -37,6 +37,7 @@ test('Chrome engineering workflows and both theme captures', async ({ page, requ
   page.on('console', event => { if (/Content Security Policy/.test(event.text())) violations.push(event.text()); });
   page.on('request', event => { if (/^https?:/.test(event.url()) && !event.url().startsWith('http://127.0.0.1:')) external.push(event.url()); });
   const { token, headers } = await authorize();
+  await page.emulateMedia({ reducedMotion: 'reduce' });
   await connect(page, token);
   await page.getByRole('combobox', { name: 'Dataset', exact: true }).selectOption('synthetic');
   await expect(page.getByText(/Validation default: PCA/)).toBeVisible();
@@ -48,8 +49,10 @@ test('Chrome engineering workflows and both theme captures', async ({ page, requ
   await page.getByRole('button', { name: 'Open replay' }).click();
   await expect(page.getByRole('button', { name: 'Step', exact: true })).toBeEnabled();
   await page.getByLabel('Replay position').fill('570');
+  const seekStart = performance.now();
   await page.getByRole('button', { name: 'Seek', exact: true }).click();
   await expect(page.getByText('Position 570 · generation 2')).toBeVisible();
+  const seekMs = performance.now() - seekStart;
   const backend = (await (await request.get('/api/v1/replay/sessions', { headers })).json()).session;
   const path = '/api/v1/replay/sessions/' + backend.id;
   const current = async () => (await (await request.get(path, { headers })).json());
@@ -57,11 +60,16 @@ test('Chrome engineering workflows and both theme captures', async ({ page, requ
   await page.keyboard.press('Space');
   await expect.poll(async () => (await current()).position, { timeout: 25_000 }).toBeGreaterThan(665);
   await page.getByRole('button', { name: 'Pause', exact: true }).click();
+  const cursorStart = performance.now();
   await page.locator('canvas').first().click({ position: { x: 218, y: 48 } });
   await expect(page.getByRole('button', { name: 'Unlock cursor' })).toBeVisible();
+  const cursorMs = performance.now() - cursorStart;
+  await writeFile(join(output, 'interaction.json'), JSON.stringify({ seekMs, cursorMs }) + '\n');
   const divider = page.getByRole('separator', { name: 'Resize inspector' });
   await divider.focus();
   await page.keyboard.press('ArrowLeft');
+  await expect(divider).toBeFocused();
+  await expect(divider).toHaveCSS('outline-style', 'solid');
   await expect(divider).toHaveAttribute('aria-valuenow', '304');
   await page.keyboard.press('Control+k');
   await expect(page.getByRole('dialog')).toBeVisible();
@@ -124,12 +132,16 @@ test('Chrome engineering workflows and both theme captures', async ({ page, requ
   await page.getByText(/Compare historical incidents at t = 0/).click();
   await page.getByLabel(new RegExp(ids[1]!.slice(0, 12))).check();
   await expect(page.getByText('1 · Dashed')).toBeVisible();
+  await page.getByRole('button', { name: 'Inspect detector confirmation' }).click();
+  await expect(page.locator('.chart-foot span')).toContainText(/^0 s ·/);
   await screenshot('Cases');
 
   await page.getByRole('link', { name: 'Validation', exact: true }).click();
   await expect(page.getByRole('table', { name: 'Detector validation matrix' })).toBeVisible();
   await page.getByRole('button', { name: 'Dynamic TCN · candidate' }).click();
   await expect(page.getByText('Dynamic TCN · experimental · not promoted')).toBeVisible();
+  await expect(page.getByText('0 / 60 scored', { exact: true })).toBeVisible();
+  await expect(page.getByText('18 / 100 scored', { exact: true })).toBeVisible();
   await screenshot('Validation');
   await page.getByLabel('Common scoring coverage').check();
   await expect(page.getByText(/comparison matrix uses common coverage/)).toBeVisible();
@@ -148,6 +160,10 @@ test('Chrome engineering workflows and both theme captures', async ({ page, requ
   for (const dataset of ['skab', 'fd002', 'fd004', 'metropt3']) {
     await page.getByRole('combobox', { name: 'Benchmark dataset' }).selectOption(dataset);
     await expect(page.getByRole('table', { name: 'Detector validation matrix' })).toBeVisible();
+    if (dataset === 'skab') {
+      await expect(page.locator('.event-strip')).toContainText('Alarms disabled');
+      await expect(page.locator('.event-strip')).not.toContainText('Missed');
+    }
     if (dataset.startsWith('fd')) await expect(page.getByRole('table', { name: 'Engine cycle results' })).toBeVisible();
   }
   await page.getByRole('link', { name: 'Registry', exact: true }).click();

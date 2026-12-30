@@ -305,7 +305,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** History */
+        /**
+         * History
+         * @description Read the latest page, page forward or keep an event and its successors in view.
+         */
         get: operations["history_api_v1_intake_devices__identity__samples_get"];
         put?: never;
         /** Append */
@@ -1093,6 +1096,12 @@ export interface components {
             first_clock_us: number;
             /** Last Clock Us */
             last_clock_us: number;
+            /** First Timestamp */
+            first_timestamp: string | null;
+            /** Last Timestamp */
+            last_timestamp: string | null;
+            /** Suggested End */
+            suggested_end: string | null;
             /** Logical Sha256 */
             logical_sha256: string;
             /** Source Sha256 */
@@ -2397,6 +2406,7 @@ export interface operations {
             query?: {
                 after_ms?: number | null;
                 limit?: number;
+                around_ms?: number | null;
             };
             header?: never;
             path: {

@@ -1,3 +1,4 @@
+import { replaySelection } from './case-links';
 import { StrictMode, Suspense, lazy, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { BrowserRouter, NavLink, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
@@ -123,7 +124,7 @@ function Workstation() {
         {[...links.map(([path, label]) => [label!, `/${path}`]),
           ['Live collector', '/workstation?source=live'], ['Historical range', '/workstation?source=history'],
           ...state.datasets.filter(asset => asset.available).map(asset => [asset.id, `/workstation?asset=${asset.id}`]),
-          ...state.incidents.slice(0, 24).map(item => [`Incident ${item.id} · ${clockText(item.start, state.session?.dataset === 'synthetic')}`, `/cases?incident=${item.id}`]),
+          ...state.incidents.slice(0, 24).map(item => [`Incident ${item.id} · ${clockText(item.start, state.session?.dataset === 'synthetic')}`, state.session ? '/cases?' + new URLSearchParams(replaySelection(state.session, item.id)) : '/cases']),
         ].filter(([label]) => label!.toLowerCase().includes(filter.toLowerCase())).map(([label, to], index) =>
           <button key={index} onClick={() => jump(to!)}>{label}</button>)}
       </div>

@@ -8,6 +8,7 @@ export interface ChartRow {
   flag: boolean;
   regime: string;
   score: number | null;
+  scoreReason?: string | null;
   threshold: number | null;
   signals: Record<string, number | null>;
   codes: Record<string, number>;
@@ -19,7 +20,7 @@ export function fromFrame(frame: Frame): ChartRow {
     gap: frame.gap || frame.acquisition_clock_regression,
     flag: Boolean(frame.measurement_reason || frame.flatline_mask ||
       Object.values(frame.quality_codes).some(code => code !== 0)),
-    regime: frame.regime, score: frame.score, threshold: frame.threshold,
+    regime: frame.regime, score: frame.score, scoreReason: frame.score_unavailable_reason, threshold: frame.threshold,
     signals: frame.measurements, codes: frame.quality_codes,
   };
 }

@@ -1,7 +1,7 @@
 # Machinarch V1.0 implementation status
 
-- Authority: `~/kinetic/machinarch`, local branch `release/machinarch-v1`, based on `7de0592cb832793b89fd310579bbbb1c027f8f86` (`upgrade/field-telemetry`). The annotated `v0.1.0` prerelease and the restoration checkout are preserved.
-- Scope: approved V1.0 only. The allowance ends at the verified local Milestone 5 release candidate or $18 estimated cumulative API spend. The API hard limit is $20. No publication is authorized.
+- Authority: historical local branch `release/machinarch-v1`, based on `7de0592cb832793b89fd310579bbbb1c027f8f86` (`upgrade/field-telemetry`). The annotated `v0.1.0` prerelease and the restoration checkout are preserved.
+- Scope: historical V1.0 development. See [1.1.0 qualification](candidate.md) for the current procedure.
 - Design references: [V1.0.0 design record](REDESIGN_SPEC.md) and the assets in `assets/brand-v2/`.
 
 | Milestone | Status |

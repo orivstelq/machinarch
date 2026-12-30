@@ -1,3 +1,4 @@
+import { collectorSelection } from './case-links';
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import type { components } from './api.generated';
@@ -38,8 +39,8 @@ export function IncomingTelemetry({ initialDevice = '' }: { initialDevice?: stri
         const active = selected ? devices.items.find(item => item.profile.id === selected) : devices.items[0];
         if (abort.signal.aborted) return;
         setInventory(devices);
-        setFailure('');
         if (!active) {
+          setFailure('');
           setHistory(null);
           setMonitor(null);
           return;
@@ -58,7 +59,7 @@ export function IncomingTelemetry({ initialDevice = '' }: { initialDevice?: stri
       } catch (error) {
         if (!abort.signal.aborted) {
           workbench.report(error);
-          setFailure('Incoming telemetry could not be refreshed.');
+          setFailure('Refresh failed. Displayed observations and scores are from the last successful refresh.');
         }
       } finally {
         refreshing = false;
@@ -71,7 +72,9 @@ export function IncomingTelemetry({ initialDevice = '' }: { initialDevice?: stri
 
   const active = !selected || history?.device.profile.id === selected ? history?.device : undefined;
   const scoring = monitor?.binding?.device === active?.profile.id ? monitor : null;
-  const latestScore = scoring?.items?.at(-1);
+  const lastProjection = scoring?.items?.at(-1);
+  const latestScore = scoring?.items?.find(item => item.event_ms === active?.last_ms);
+  const unmatched = active?.last_ms != null && scoring && !latestScore;
   const channelNames = Object.keys(active?.profile.signals ?? {});
   const picked = channelNames.includes(channel) ? channel : channelNames[0] ?? "";
   const definitions = useMemo(() => state.engine?.channels.filter(item => item.name === picked ||
@@ -85,6 +88,7 @@ export function IncomingTelemetry({ initialDevice = '' }: { initialDevice?: stri
         gap: item.gap_ms != null, flag: Object.values(item.readings).some(reading => reading.status !== 'valid' || reading.flatline),
         regime: result?.regime ?? 'unknown', signals: Object.fromEntries(Object.entries(item.readings).map(([key, r]) => [key, r.value])),
         codes: Object.fromEntries(Object.entries(item.readings).map(([key, r]) => [key, { valid: 0, missing: 1, invalid_digital: 4, out_of_range: 5 }[r.status]])),
+        scoreReason: result?.reason ?? 'no_matching_score_projection',
         score: result?.score ?? null, threshold: scoring?.threshold ?? null,
       };
     });
@@ -119,23 +123,24 @@ export function IncomingTelemetry({ initialDevice = '' }: { initialDevice?: stri
         </>}
       <p className="note">Shows up to 48 finalized observations in UTC. Incoming samples are checked for data quality before inclusion.</p>
       {scoring && <>
+        {unmatched && <p role="status" className="notice">The newest finalized reading has no matching score projection. Last processed time {clock(lastProjection?.event_ms)}.</p>}
         <Values data={{
           scoring: displayName(scoring.status),
           model: scoring.binding?.detector, run: scoring.binding?.run,
-          processed_rows: scoring.position, scored_rows: scoring.scored,
+          processed_rows: scoring.position, scored_rows: scoring.scored, unscorable_rows: scoring.unscorable,
           score_time_utc: clock(latestScore?.event_ms), score: latestScore?.score,
           threshold: scoring.threshold, regime: latestScore?.regime,
-          unavailable_reason: scoring.problem ?? latestScore?.reason,
+          unavailable_reason: scoring.problem ?? (unmatched ? 'No matching projection' : latestScore?.reason),
         }} />
       </>}
       {monitor?.problem && !monitor.binding && <p role="alert">The collector monitor could not be recovered.</p>}
     </Panel>
     {rows.length > 0 && <Charts title="Finalized collector signals" key={(active?.profile.id ?? "") + picked}
       rows={rows} channels={definitions} scoring={Boolean(scoring)} />}
-    {Boolean(scoring?.incidents?.length) && <Panel title="Collector incidents">
+    {scoring?.binding && Boolean(scoring.incidents?.length) && <Panel title="Collector incidents">
       <Table label="Collector incidents" headers={['Incident', 'State', 'Start UTC', 'Last observation UTC']}>
         {[...(scoring?.incidents ?? [])].reverse().map(item => <tr key={item.id}>
-          <td><Link aria-label={`Inspect collector incident ${item.id}`} to={`/cases?live=${item.id}`}>{item.id}</Link></td><td>{displayName(item.state)}</td>
+          <td><Link aria-label={`Inspect collector incident ${item.id}`} to={'/cases?' + new URLSearchParams(collectorSelection(scoring.binding!, item))}>{item.id}</Link></td><td>{displayName(item.state)}</td>
           <td className="mono">{clock(item.start * 1000)}</td>
           <td className="mono">{clock(item.end * 1000)}</td>
         </tr>)}
@@ -147,7 +152,7 @@ export function IncomingTelemetry({ initialDevice = '' }: { initialDevice?: stri
           const reading = item.readings[picked];
           return <tr key={item.event_id}>
             <td className="mono">{clock(item.event_ms)}</td>
-            <td>{item.gap_ms == null ? 'Within cadence' : `Gap · ${item.gap_ms / 1000} s`}</td>
+            <td>{item.gap_ms == null ? 'No gap flagged' : `Gap · ${item.gap_ms / 1000} s`}</td>
             <td className="mono">{number(reading?.value)}</td>
             <td>{reading ? displayName(reading.status) : 'Unavailable'}{reading?.flatline ? ' · Flatline suspected' : ''}</td>
           </tr>;

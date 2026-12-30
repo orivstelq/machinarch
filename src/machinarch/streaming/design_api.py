@@ -75,6 +75,9 @@ class LocalAsset(Manifest):
     rows: int
     first_clock_us: int
     last_clock_us: int
+    first_timestamp: str | None
+    last_timestamp: str | None
+    suggested_end: str | None
     logical_sha256: SHA
     source_sha256: SHA
     origin: str
@@ -89,6 +92,11 @@ class LocalAsset(Manifest):
             rows=item.rows,
             first_clock_us=item.parts[0].first_clock_us,
             last_clock_us=item.parts[-1].last_clock_us,
+            first_timestamp=item.profile.clock.query_text(item.parts[0].first_clock_us),
+            last_timestamp=item.profile.clock.query_text(item.parts[-1].last_clock_us),
+            suggested_end=item.profile.clock.query_text(
+                min(item.parts[-1].last_clock_us + 1, item.parts[0].first_clock_us + 600_000_000)
+            ),
             logical_sha256=item.logical_sha256,
             source_sha256=item.source.sha256,
             origin=item.origin,

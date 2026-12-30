@@ -16,11 +16,6 @@ type DevicePage = components['schemas']['DevicePage'];
 type Monitor = components['schemas']['MonitorStatus'];
 const BASE = '/api/v1/equipment/assets';
 
-function coordinate(us: number, basis: string) {
-  const date = new Date(Math.floor(us / 1000)).toISOString();
-  const fractional = String(((us % 1_000_000) + 1_000_000) % 1_000_000).padStart(6, '0');
-  return date.slice(0, 19) + '.' + fractional + (basis === 'offset' ? 'Z' : '');
-}
 function definitions(asset: Asset): Channel[] {
   return [...asset.profile.channels.map(item => ({ name: item.name, source: item.name, unit: item.unit, kind: item.kind })),
     ...(asset.profile.derived ?? []).map(item => ({ name: item.name, source: item.name, unit: item.unit, kind: 'analog' as const }))];
@@ -120,14 +115,15 @@ function Assets() {
     {asset ? <>
       <Panel title={asset.profile.display_name} extra={<Link to={`/workstation?source=history&asset=${asset.id}`}>Open historical range</Link>}>
         <Values data={{ equipment: asset.profile.equipment_id, observations: asset.rows, nominal_cadence_s: asset.profile.cadence_s,
-          source_start: coordinate(asset.first_clock_us, asset.profile.clock.basis), source_end: coordinate(asset.last_clock_us, asset.profile.clock.basis),
+          source_start: asset.first_timestamp, source_end: asset.last_timestamp,
+          ...(asset.profile.clock.timezone ? { timezone: asset.profile.clock.timezone, ambiguity: asset.profile.clock.ambiguity } : {}),
           clock_basis: asset.profile.clock.basis, origin: asset.origin, attribution: asset.attribution }} />
         <details><summary>Provenance and digests</summary><Values data={{ source_sha256: asset.source_sha256, logical_sha256: asset.logical_sha256 }} /></details>
         <div className="panel-actions"><button disabled={verifying} onClick={() => void verify()}>Verify local artifact</button>{result && <span role="status">{result}</span>}</div>
       </Panel>
       <Panel title="Registered signal schema">
         <Table label="Equipment channels" headers={['Channel', 'Unit', 'Kind', 'Model input']}>
-          {definitions(asset).map(c => <tr key={c.name}><td>{c.name}</td><td>{c.unit}</td><td>{c.kind}</td><td>{asset.profile.model_inputs.includes(c.name) ? 'Included' : 'Excluded'}</td></tr>)}
+          {definitions(asset).map(c => <tr key={c.name}><td>{c.name}</td><td>{c.unit}</td><td>{c.kind}</td><td>{asset.profile.model_inputs.includes(c.name) ? `Input ${asset.profile.model_inputs.indexOf(c.name) + 1}` : 'Excluded'}</td></tr>)}
         </Table>
         <details><summary>Profile contract and quality summary</summary><Details data={asset.profile} /><Details data={asset.quality} /></details>
       </Panel>
@@ -152,8 +148,8 @@ export function LocalHistory({ asset }: { asset: string | null }) {
 }
 
 function LocalRange({ asset }: { asset: Asset }) {
-  const [start, setStart] = useState(coordinate(asset.first_clock_us, asset.profile.clock.basis));
-  const [end, setEnd] = useState(coordinate(Math.min(asset.last_clock_us + 1, asset.first_clock_us + 600e6), asset.profile.clock.basis));
+  const [start, setStart] = useState(asset.first_timestamp ?? '');
+  const [end, setEnd] = useState(asset.suggested_end ?? '');
   const [query, setQuery] = useState<{ start: string; end: string; serial: number } | null>(null);
   const [keys, setKeys] = useState(asset.profile.model_inputs.slice(0, 3));
   const report = useReport<{items: RecordValue[]}>(query ? `${BASE}/${asset.id}/samples` : null, query ?? undefined);
@@ -169,8 +165,10 @@ function LocalRange({ asset }: { asset: Asset }) {
       <label>Source start<input className="timestamp-input mono" value={start} onChange={e => setStart(e.currentTarget.value)} required /></label>
       <label>Source end<input className="timestamp-input mono" value={end} onChange={e => setEnd(e.currentTarget.value)} required /></label>
       <button className="primary" disabled={report.loading}>Query local telemetry</button>
-      <span className="muted">At most 512 observations · {asset.profile.clock.basis} clock</span>
+      <span className="muted">At most 512 observations · {asset.profile.clock.timezone ?? asset.profile.clock.basis} clock · end exclusive</span>
     </form>
+    {(!start || !end) && <p className="note">Enter explicit bounds resolvable under the profile’s clock and ambiguity policy.</p>}
+    {asset.profile.clock.timezone && <p className="note">Query bounds and source readings use {asset.profile.clock.timezone}. Plot ticks use UTC.</p>}
     <div className="toolbar">{definitions(asset).map(c => <label className="check-row" key={c.name}><input type="checkbox" checked={keys.includes(c.name)}
       disabled={!keys.includes(c.name) && keys.length >= 6} onChange={() => setKeys(keys.includes(c.name) ? keys.filter(k => k !== c.name) : [...keys, c.name])} />{c.name} [{c.unit}]</label>)}</div>
   </Panel>{report.loading ? <p role="status" className="note">Verifying and reading telemetry…</p> : report.error ? <p role="alert" className="notice">{report.error}</p>

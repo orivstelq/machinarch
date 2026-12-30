@@ -45,6 +45,14 @@ The browser retains up to 2,048 replay observations and the engine's retained in
 
 Cases reconstruct bounded pre/post-confirmation observations from the source and verified model, independently of browser retention. Saved evidence remains inspectable if reconstructing artifacts are unavailable; the view then displays only the verified bundle interval. Up to four saved cases from the same dataset can be aligned relative to each confirmation. The deviation matrix uses an observed pre-event median and reports unavailable baselines. The collector case view reads finalized intake history and reports where score projections have aged out. Existing replay evidence limits and bundle verification remain in force.
 
+### Reading the current evidence
+
+The Workstation cursor identifies the inspected row independently of the replay head. In Cases, use **t = 0** to lock the cursor at detector confirmation and bring it back into view. The dashed vertical line marks that instant. The preceding median can include abnormal readings. Neither that median nor a contribution rank establishes fault onset or cause.
+
+Replay links carry the session and generation. Collector links carry the device, run manifest, detector digest and confirmation time. A stale or old number-only link requires a new queue selection. A saved bundle remains independently addressable by its ID. Live links are local navigation references and can appear in local browser history. Treat them as private.
+
+In Validation, compare the scored and observed counts for the event itself. A disabled operating point cannot issue a confirmation. The common-coverage switch restricts the comparison matrix to the intersection of scored rows. The event and regime panels still describe each detector’s complete trace.
+
 ## Review a saved incident
 
 On Cases, select a retained replay incident and choose **Export evidence**. The exact exported bundle opens in the review dock. Verify it with `machinarch incident verify` against the local bundle directory.
@@ -79,3 +87,5 @@ IBM Plex Sans and IBM Plex Mono are local Latin WOFF2 builds from the locked Fon
 Developers can run `npm --prefix workstation run types:generate` after changing the committed OpenAPI contract. The focused verification workflow runs type checking, lint, Vitest, production build, npm audit, and real loopback Playwright tests. Run the separate accepted-artifact browser screenshots using `M5_ACCEPTED_CHECKOUT`, `M5_VISUAL_DIR`, and `M5_TEST_PYTHON` with the Playwright configuration. These measurements and screenshots stay local.
 
 The release includes a tested wheel workflow with no Node runtime requirement. [Release installation](install.md)
+
+For a 1.1.0 installation or rollback, follow the [upgrade procedure](candidate.md). The [recorded example](presentation.md) uses a fixed Synthetic PCA excerpt. It does not attach to the local service.

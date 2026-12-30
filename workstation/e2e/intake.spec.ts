@@ -51,7 +51,17 @@ test('follow a scored collector through a finalized incident', async ({ page, re
   if (!location) throw new Error('Missing isolated collector test credential');
   const token = (await readFile(join(root, location, 'credential'), 'ascii')).trim();
   const headers = { Authorization: 'Bearer ' + token, 'X-Machinarch-Intent': 'control' };
-  const runs: components['schemas']['RunPage'] = await (await request.get('/api/v1/runs', { headers })).json();
+  // A preceding page can still occupy the shared 250 ms inventory read window.
+  const inventory = () => request.get('/api/v1/runs', { headers });
+  let response = await inventory();
+  for (let retry = 1; response.status() === 429 && retry <= 3; retry++) {
+    expect(await response.json()).toMatchObject({ error: { code: 'operation_rate_limited' } });
+    await response.dispose();
+    await new Promise(resolve => setTimeout(resolve, 400 * retry));
+    response = await inventory();
+  }
+  expect(response.status()).toBe(200);
+  const runs: components['schemas']['RunPage'] = await response.json();
   const run = runs.items.find(item => item.dataset === 'synthetic' && item.detectors.includes('pca'));
   if (!run) throw new Error('Missing Synthetic PCA fixture');
   const device = 'scored-fixture';
@@ -89,8 +99,19 @@ test('follow a scored collector through a finalized incident', async ({ page, re
     const state: components['schemas']['MonitorStatus'] = await (await request.get(monitor, { headers })).json();
     expect(state.scored).toBeGreaterThan(0);
     expect(state.items?.at(-1)).toMatchObject({ score: null, reason: 'missing_measurement' });
+    await expect(page.getByRole('group', { name: 'Selected numerical values' })).toContainText('Score unavailable · Missing measurement');
+    const stale = { ...state, items: state.items?.slice(0, -1) };
+    await page.route('**/api/v1/intake/monitor', route => route.fulfill({ json: stale }));
+    await page.getByRole('button', { name: 'Refresh', exact: true }).click();
+    await expect(page.getByText(/newest finalized reading has no matching score/)).toBeVisible();
+    await page.unroute('**/api/v1/intake/monitor');
+    await page.getByRole('button', { name: 'Refresh', exact: true }).click();
+    await expect(page.getByText(/newest finalized reading has no matching score/)).toHaveCount(0);
     await page.getByRole('link', { name: /Inspect collector incident/ }).click();
+    await expect(page).toHaveURL(/confirmation=\d+/);
     await expect(page.getByRole('heading', { name: 'Collector incident context' })).toBeVisible();
+    await expect(page.getByRole('group', { name: 'Selected numerical values' })).toContainText('Anomaly score');
+    await expect(page.locator('.chart-foot span')).toContainText(/^0 s ·/);
     await page.getByLabel('Context before confirmation').selectOption('60');
     await expect(page.getByRole('heading', { name: 'Collector incident context' })).toBeVisible();
     await page.getByRole('link', { name: 'Open live source' }).click();

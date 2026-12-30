@@ -39,7 +39,8 @@ function Tradeoff({ data, cutoff, cycle }: { data: unknown; cutoff: unknown; cyc
   </Panel>;
 }
 
-function EventStrip({ traces, clocks, dataset, partition }: {
+function EventStrip({ traces, clocks, dataset, partition, disabled }: {
+  disabled: boolean;
   traces: Record<string, unknown>[]; clocks: Record<string, number>; dataset: string; partition: string;
 }) {
   const events = traces.flatMap(trace => dataList(trace.events));
@@ -49,13 +50,14 @@ function EventStrip({ traces, clocks, dataset, partition }: {
       {events.slice(0, 32).map((event, i) => {
         const name = String(event.event), delay = typeof event.delay_seconds === 'number' ? event.delay_seconds : null;
         const clock = clocks[name];
-        return <div key={i}><span title={name}>{displayName(name.split('/').at(-1) ?? name)}</span>
+        return <div key={i}><span title={name}>{displayName(name.split('/').at(-1) ?? name)}
+            <small className="mono">{number(event.scored_rows, 0)} / {number(event.observed_rows, 0)} scored</small></span>
           <span className="event-track" aria-hidden="true">{delay !== null && <i style={{ left: `${Math.min(99, 100 * delay / max)}%` }} />}</span>
-          <span className={delay === null ? 'busy' : 'mono'}>{delay !== null ? `+${number(delay, 0)} s` : Number(event.scored_rows) === 0 ? 'Unscorable' : 'Missed'}</span>
+          <span className={delay === null ? 'busy' : 'mono'}>{delay !== null ? `+${number(delay, 0)} s` : disabled ? 'Alarms disabled' : event.scored_rows === 0 ? 'Unscorable' : 'Missed'}</span>
           {clock != null && <Link to={`/workstation?asset=${dataset}&partition=${partition}&clock=${clock}`}>Inspect</Link>}
         </div>;
       })}</div> : <Empty>No annotated onset times for this evaluation.</Empty>}
-    <p className="note">Zero is annotated onset; positive values are confirmation delay. A miss is shown explicitly.</p>
+    <p className="note">Zero marks annotated onset. Positive values measure confirmation delay. Counts show score availability within each interval.</p>
     {events.length > 32 && <p className="note">Showing the first 32 annotated intervals.</p>}
     {Object.keys(clocks).length > 0 && <p className="note">Inspect opens the source observations using a saved replay detector.</p>}
   </Panel>;
@@ -105,7 +107,9 @@ function Benchmarks() {
                 return <tr key={key} className={key === focus?.key ? 'selected' : ''}>
                   <td><button className="table-link" aria-pressed={key === focus?.key} onClick={() => select(key)}>
                     {key === 'tcn-autoencoder' ? 'Dynamic TCN · candidate' : detectorName(key)}</button></td>
-                  <td className="mono">{ratio(value.score_coverage)}</td>
+                  <td className="mono">{ratio(value.score_coverage)}
+                    <small>{number(value.scored ?? value.scored_cycles, 0)} / {number(value.rows ?? value.cycles, 0)}</small>
+                    {dict(fit.calibration).threshold == null && <small>{cycle ? 'Cutoff disabled' : 'Alarms disabled'}</small>}</td>
                   {cycle ? <td>{metric(value.threshold_exceedances_per_100_scored_cycles, 'Validation cutoff unavailable')}</td> : <>
                     <td className="mono">{value.event_recall == null ? 'Unavailable' : `${value.confirmations} / ${value.events}`}</td>
                     <td>{metric(value.event_precision, 'Authoritative event precision unavailable')}</td>
@@ -118,6 +122,9 @@ function Benchmarks() {
                 </tr>;
               })}
             </Table>
+            <p className="note">{common && part !== 'validation'
+              ? 'The comparison matrix uses common coverage. Event and regime panels retain each detector’s original coverage.'
+              : 'Coverage shows scored / observed. Scored subsets can differ across detectors.'}</p>
             <p className="note">{cycle ? 'Engine-cycle exceedances. There are no supplied onset times, event truth or elapsed-time alarm labels.'
               : active.id === 'metropt3' ? 'Conditional civil-clock matches. Unmatched alarms have unknown truth.'
                 : active.id === 'skab' ? 'SKAB timing is irregular; affiliation and full-series VUS-PR are withheld.'
@@ -130,7 +137,7 @@ function Benchmarks() {
                 <details><summary>Cycles after 40</summary><Values data={dict(focus.value.later_cycles)} /></details>
                 <Table label="Engine cycle results" headers={['Engine', 'Scored cycles', 'First exceedance']}>
                   {dataList(focus.value.engines).map((item, i) => <tr key={i}><td>{String(item.engine)}</td><td>{number(item.scored_cycles, 0)}</td><td>{number(item.first_exceedance_cycle, 0)}</td></tr>)}
-                </Table></Panel> : <EventStrip traces={traces} clocks={anchors.value ?? {}} dataset={clockSource ?? ''} partition={part} />}
+                </Table></Panel> : <EventStrip disabled={rates.threshold == null} traces={traces} clocks={anchors.value ?? {}} dataset={clockSource ?? ''} partition={part} />}
             </div>
             <Panel title="Per-regime coverage & alarm distribution">
               <Table label="Regime evaluation coverage" headers={['Regime', 'Observations', 'Scored', cycle ? 'Exceedances' : 'Alarms']}>
@@ -140,7 +147,7 @@ function Benchmarks() {
                     <td>{number(cycle ? r.scored_cycles : r.scored ?? 0, 0)}</td>
                     <td>{number(cycle ? r.exceedances : r.alarms ?? 0, 0)}</td></tr>;
                 })}
-              </Table>{common && part !== 'validation' && <p className="note">Event offsets and regime counts show the full detector trace. The comparison matrix uses common coverage.</p>}
+              </Table>
               <details><summary>Score exclusions</summary><Values data={dict(focus.value.exclusions)} /></details>
             </Panel>
           </>}

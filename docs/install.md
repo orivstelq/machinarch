@@ -8,7 +8,7 @@ On macOS, use a native ARM64 terminal and Python when running on Apple Silicon. 
 
 ## Source install
 
-From the local V1.0 release candidate checkout:
+From the v1.1.0 checkout, run the following commands.
 
 ```sh
 uv sync --locked
@@ -26,24 +26,25 @@ The production build also serves the public overview at `/` and the recorded exa
 
 ## Wheel install
 
-Build the local candidate archives with `uv build --no-build-isolation` after the production frontend build above. Use both archives from the same build. The candidate has not been published.
+Download the wheel, source archive and unsigned SHA256SUMS from [v1.1.0](https://github.com/orivstelq/machinarch/releases/tag/v1.1.0) into a new directory. Verify both archives there. Compare the tag commit with the revision shown by GitHub. Checksums detect altered bytes relative to the downloaded manifest. They do not establish publisher identity. To build locally instead, use `uv build --no-build-isolation` after building the frontend and use both outputs from the same build.
 
 The source distribution supplies the configuration and locked runtime dependency set. The wheel supplies the application and workstation assets. The wheel workflow uses neither Node nor the original Git checkout.
 
 ```sh
-release_commit=$(git rev-parse HEAD)
-cd dist
-tar -xzf machinarch-1.0.0.tar.gz
-uv sync --project machinarch-1.0.0 --locked --no-dev --no-install-project
-uv pip install --python machinarch-1.0.0/.venv --no-deps machinarch-1.0.0-py3-none-any.whl
-cd machinarch-1.0.0
+shasum -a 256 -c SHA256SUMS
+release_commit=$(git ls-remote https://github.com/orivstelq/machinarch.git 'refs/tags/v1.1.0^{}' | cut -f1)
+test -n "$release_commit" || exit 1
+tar -xzf machinarch-1.1.0.tar.gz
+uv sync --project machinarch-1.1.0 --locked --no-dev --no-install-project
+uv pip install --python machinarch-1.1.0/.venv --no-deps machinarch-1.1.0-py3-none-any.whl
+cd machinarch-1.1.0
 .venv/bin/machinarch check-config --config machinarch.toml
 .venv/bin/machinarch doctor
 .venv/bin/machinarch train synthetic --detector pca --revision "$release_commit"
 .venv/bin/machinarch serve --host 127.0.0.1 --port 8765
 ```
 
-The commit is used only to record synthetic run provenance. If working from copied archives, use the full candidate commit as `--revision`. On Windows use `.\.venv\Scripts\machinarch.exe`.
+The commit is used only to record synthetic run provenance. If working from copied archives, use the full release commit as `--revision`. On Windows use `.\.venv\Scripts\machinarch.exe`.
 
 Open and authenticate to the same loopback URL as for the source workflow. Ctrl+C requests orderly shutdown and removes the active credential file. The wheel archive is substantially smaller than the installed environment, which includes PyTorch and the other runtime dependencies.
 
@@ -74,9 +75,9 @@ The optional source-local matching flag preserves the unresolved annotation assu
 
 ## Build from the source archive
 
-The candidate source distribution includes the production frontend and can be installed with `uv sync --locked --no-dev`. To rebuild frontend assets from source, run `npm --prefix workstation ci` and `npm --prefix workstation run build`, then `uv build --no-build-isolation`. Wheel-byte reproducibility is not assumed.
+The release source distribution includes the production frontend and can be installed with `uv sync --locked --no-dev`. To rebuild frontend assets from source, run `npm --prefix workstation ci` and `npm --prefix workstation run build`, then `uv build --no-build-isolation`. Wheel-byte reproducibility is not assumed.
 
 
 ## Opening previous model artifacts
 
-The 1.0.0 loader accepts the 0.1.0 and 0.2.0 classical and neural artifact formats for the existing frozen protocols. It checks numerical dependency versions, tensor or array layout, model metadata digest, training identity and protocol identity. Keep the original run directory and manifests intact. A different numerical dependency set requires the original locked environment.
+The 1.1.0 loader accepts the 0.1.0, 0.2.0, 1.0.0 and 1.1.0rc1 classical and neural artifact formats for the existing frozen protocols. It checks numerical dependency versions, tensor or array layout, model metadata digest, training identity and protocol identity. Keep the original run directory and manifests intact. A different numerical dependency set requires the original locked environment.

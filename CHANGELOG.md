@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.1.0
+
+- Use the same gap boundary for local import and causal scoring. Prevent reuse of an incompatible fit and check recorded numerical dependencies on equipment load.
+- Return profile-local query bounds, including microseconds and explicit ambiguity handling.
+- Limit finalization to the newly sealed time range. Add optional confirmation-centered history to the existing collector endpoint.
+- Scope case links to the originating replay or collector. Restore the confirmation cursor with one action and show missing score reasons.
+- Show event-level coverage and disabled calibration in Validation. Keep the frozen detector inventory and replay defaults.
+
 ## 1.0.0
 
 - Provide Workstation, Cases, Validation and Registry in two local themes.

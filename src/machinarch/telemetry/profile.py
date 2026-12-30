@@ -38,6 +38,24 @@ class ClockPolicy(Manifest):
             raise ValueError("clock ambiguity policy applies only to zoned timestamps")
         return self
 
+    def query_text(self, coordinate: int) -> str | None:
+        """Render a query bound only if the profile maps it back to the same instant."""
+        try:
+            clock = EPOCH + coordinate * MICROSECOND
+            if self.timezone is not None:
+                clock = (
+                    clock.replace(tzinfo=UTC)
+                    .astimezone(get_zone(self.timezone))
+                    .replace(tzinfo=None)
+                )
+            text = clock.isoformat(timespec="microseconds")
+            if self.basis == "offset":
+                text += "Z"
+            return text if self.coordinate(text) == coordinate else None
+        except (ValueError, OverflowError):
+            # A proposed upper bound can land in a rejected or opposite DST fold.
+            return None
+
     def coordinate(self, source: str) -> int:
         try:
             if self.basis == "offset":
@@ -158,6 +176,11 @@ class EquipmentProfile(Manifest):
     @property
     def signals(self) -> tuple[ChannelSpec | Difference, ...]:
         return (*self.channels, *self.derived)
+
+    @property
+    def gap_limit_us(self) -> int:
+        """Largest continuous integer delta, using the original import boundary."""
+        return int(self.cadence_s * 1_000_000 * self.gap_factor)
 
     def regime(self, values: dict[str, float | None]) -> str:
         if not self.regimes:

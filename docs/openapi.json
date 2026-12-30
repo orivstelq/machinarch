@@ -928,6 +928,7 @@
     "/api/v1/intake/devices/{identity}/samples": {
       "get": {
         "summary": "History",
+        "description": "Read the latest page, page forward or keep an event and its successors in view.",
         "operationId": "history_api_v1_intake_devices__identity__samples_get",
         "parameters": [
           {
@@ -968,6 +969,24 @@
               "minimum": 1,
               "default": 48,
               "title": "Limit"
+            }
+          },
+          {
+            "name": "around_ms",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "maximum": 4102444800000,
+                  "minimum": 946684800000
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Around Ms"
             }
           }
         ],
@@ -3350,6 +3369,39 @@
             "type": "integer",
             "title": "Last Clock Us"
           },
+          "first_timestamp": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "First Timestamp"
+          },
+          "last_timestamp": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Timestamp"
+          },
+          "suggested_end": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Suggested End"
+          },
           "logical_sha256": {
             "type": "string",
             "pattern": "^[0-9a-f]{64}$",
@@ -3391,6 +3443,9 @@
           "rows",
           "first_clock_us",
           "last_clock_us",
+          "first_timestamp",
+          "last_timestamp",
+          "suggested_end",
           "logical_sha256",
           "source_sha256",
           "origin",

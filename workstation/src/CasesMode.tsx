@@ -1,3 +1,4 @@
+import { collectorSelection, matchesSelection, replaySelection } from './case-links';
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import type { components } from './api.generated';
@@ -22,7 +23,7 @@ const INITIAL = ['tp3', 'motor_current', 'oil_temperature'];
 function samples(context: Context): ChartRow[] {
   return context.rows.map(row => ({
     position: row.position, clock: row.clock_s - context.onset, label: row.source_timestamp,
-    signals: row.measurements, codes: row.quality_codes, score: row.score, threshold: row.threshold,
+    signals: row.measurements, codes: row.quality_codes, score: row.score, scoreReason: row.score_unavailable_reason, threshold: row.threshold,
     flag: Boolean(row.flatline_mask || Object.values(row.quality_codes).some(code => code)), regime: row.regime, gap: row.gap,
   }));
 }
@@ -32,7 +33,7 @@ function Deviations({ rows, channels, context }: { rows: ChartRow[]; channels: C
   const rank = Object.entries(context?.rows.find(row => row.clock_s === context.onset)?.attribution ?? {}).sort((a, b) => b[1] - a[1]);
   function signed(value: number | null) { return value == null ? 'Unavailable' : `${value > 0 ? '+' : ''}${number(value, 5)}`; }
   return <Panel title="Evidence & deviation matrix">
-    <Table label="Observed deviations by signal" headers={['Channel [unit]', 'Pre-event median / IQR', 'At confirmation', 'Peak signed deviation', 'Quality', 'Contribution rank']}>
+    <Table label="Observed deviations by signal" headers={['Channel [unit]', 'Pre-confirmation median / IQR', 'At confirmation', 'Peak signed deviation', 'Quality', 'Contribution rank']}>
       {channels.map(channel => {
         const key = channel.name;
         const baseline = rows.flatMap(row => row.clock < 0 && !row.codes[key] && row.signals[key] != null ? [row.signals[key]!] : []).sort((a, b) => a - b);
@@ -51,7 +52,7 @@ function Deviations({ rows, channels, context }: { rows: ChartRow[]; channels: C
           <td>{position >= 0 ? position + 1 : 'Unavailable'}</td></tr>;
       })}
     </Table>
-    <p className="note">Signed excursions use the observed pre-event median in this window. They are not causal findings or model residuals.</p>
+    <p className="note">Signed excursions use valid readings before detector confirmation in this window. Those readings may already include an abnormal condition. Contribution ranks describe the score only.</p>
   </Panel>;
 }
 
@@ -59,13 +60,14 @@ function LiveContext({ incident, monitor }: { incident: NonNullable<Monitor['inc
   const state = useWorkbench();
   const [left, setLeft] = useState(300);
   const inventory = useReport<LiveHistory>(monitor.binding ? `/api/v1/intake/devices/${monitor.binding.device}/samples` : null,
-    { after_ms: (incident.start - left) * 1000 - 1, limit: 128 });
+    { after_ms: (incident.start - left) * 1000 - 1, around_ms: incident.start * 1000, limit: 128 });
   const rows = useMemo<ChartRow[]>(() => {
     const scores = new Map(monitor.items?.map(row => [row.event_ms, row]));
     return (inventory.value?.items ?? []).map(row => ({
       position: row.event_ms, clock: row.event_ms / 1000 - incident.start, label: new Date(row.event_ms).toISOString(),
       signals: Object.fromEntries(Object.entries(row.readings).map(([key, item]) => [key, item.value])),
       codes: Object.fromEntries(Object.entries(row.readings).map(([key, item]) => [key, { valid: 0, missing: 1, invalid_digital: 4, out_of_range: 5 }[item.status]])),
+      scoreReason: scores.get(row.event_ms)?.reason ?? 'outside_retained_score_history',
       score: scores.get(row.event_ms)?.score ?? null, threshold: monitor.threshold ?? null,
       regime: scores.get(row.event_ms)?.regime ?? 'unknown', gap: row.gap_ms !== null,
       flag: Object.values(row.readings).some(reading => reading.status !== 'valid' || reading.flatline),
@@ -76,9 +78,14 @@ function LiveContext({ incident, monitor }: { incident: NonNullable<Monitor['inc
       <div className="toolbar"><label>Context before confirmation<select value={left} onChange={e => setLeft(Number(e.currentTarget.value))}>
         <option value="0">None</option><option value="60">1 minute</option><option value="300">5 minutes</option>
       </select></label><Link to={`/workstation?source=live&device=${monitor.binding?.device ?? ''}`}>Open live source</Link></div>
-      <p className="note">Up to 128 finalized samples from the collector log. Scores outside the retained monitor window are unavailable.</p>
+      <Values data={{ device: monitor.binding?.device, detector: monitor.binding?.detector,
+        confirmation_utc: clockText(incident.start, true), frozen_threshold: monitor.threshold,
+        before_confirmation: rows.filter(row => row.clock < 0).length,
+        at_or_after: rows.filter(row => row.clock >= 0).length, scored: rows.filter(row => row.score != null).length }} />
+      <p className="note">Zero marks detector confirmation. Up to 64 earlier samples and 128 total. Scores outside the retained monitor window are unavailable.</p>
     </Panel>
     {inventory.loading ? <p className="note" role="status">Reading collector history…</p> : inventory.error ? <p role="alert">{inventory.error}</p>
+      : !rows.some(row => row.clock === 0) ? <p role="alert">Confirmation is missing from the finalized log. Refresh evidence.</p>
       : <Charts title="Collector incident context" rows={rows} relative channels={state.engine?.channels.filter(c => INITIAL.includes(c.name) &&
         rows.some(row => c.name in row.signals)) ?? []} scoring
         incidents={[{ ...incident, start: 0, end: incident.end - incident.start }]} />}
@@ -101,9 +108,12 @@ export default function CasesMode() {
   const liveId = params.get('live');
   const inventory = useReport<ReviewPage>(REVIEWS, { offset: page, limit: 8, revision });
   const monitor = useReport<Monitor | null>('/api/v1/intake/monitor', { revision });
-  const activeLive = monitor.value?.incidents?.find(item => item.id === Number(liveId));
+  const binding = monitor.value?.binding;
+  const activeLive = binding && monitor.value?.incidents?.find(item =>
+    matchesSelection(params, collectorSelection(binding, item)));
   const incidentId = params.get('incident');
-  const current = incidentId ? incidents.find(item => item.id === Number(incidentId)) : incidents[0];
+  const current = incidentId ? incidents.find(item =>
+    session && matchesSelection(params, replaySelection(session, item.id))) : incidents[0];
   const saved = useReport<SavedReview>(bundle ? `${REVIEWS}/${bundle}` : null, { revision });
   const contextPath = bundle ? `${CASES}/saved/${bundle}` : !liveId && session && current ? `${CASES}/replay/${session.id}/${current.id}` : null;
   const context = useReport<Context>(contextPath, { before, after, revision,
@@ -168,10 +178,10 @@ export default function CasesMode() {
         <div className="case-queue">
           {!!replayList.length && <p className="note section-label">Replay · Generation {session?.generation}</p>}
           {replayList.map(item => <button className="queue-entry" key={item.id} aria-pressed={!bundle && !liveId && item.id === current?.id}
-            onClick={() => select({ incident: String(item.id) })}><strong>#{item.id} · {displayName(item.state)}</strong>
+            onClick={() => session && select(replaySelection(session, item.id))}><strong>#{item.id} · {displayName(item.state)}</strong>
             <small className="mono">{clockText(item.start, session?.dataset === 'synthetic')}</small><small>{number(item.end - item.start, 0)} s observed</small></button>)}
           {liveList.map(item =>
-            <button className="queue-entry" key={item.id} aria-pressed={activeLive?.id === item.id} onClick={() => select({ live: String(item.id) })}>
+            <button className="queue-entry" key={item.id} aria-pressed={activeLive?.id === item.id} onClick={() => binding && select(collectorSelection(binding, item))}>
               <strong>Collector #{item.id} · {displayName(item.state)}</strong><small>{monitor.value?.binding?.device}</small><small className="mono">{clockText(item.start, true)}</small>
             </button>)}
           {!!savedList.length && <p className="note section-label">Verified saved cases</p>}
@@ -213,14 +223,15 @@ export default function CasesMode() {
     </Panel>}>
       {liveId ? activeLive && monitor.value ? <LiveContext key={activeLive.id} incident={activeLive} monitor={monitor.value} />
         : <Panel title="Collector incident">{monitor.loading ? <p className="note" role="status">Reading collector incidents…</p>
-          : <Empty>The selected collector incident is no longer retained.</Empty>}</Panel> : <>
+          : <Empty>The collector binding or confirmation is no longer available. Select an incident from the current queue.</Empty>}</Panel> : <>
         <Panel title="Incident context · confirmation at t = 0">
+          {context.value && <p className="note mono">Confirmed {clockText(context.value.onset, asset === 'synthetic')} · {asset === 'metropt3' ? 'civil source clock' : 'Synthetic UTC'} · {detectorName(context.value.detector)} · {short(run)} · {rows.filter(item => item.score != null).length} / {rows.length} scored</p>}
           <div className="toolbar">
             <label>Before confirmation<select value={before} onChange={e => beforeSpan(Number(e.currentTarget.value))}>
               <option value="300">5 min</option><option value="900">15 min</option><option value="1800">30 min</option></select></label>
             <label>After confirmation<select value={after} onChange={e => afterSpan(Number(e.currentTarget.value))}>
               <option value="300">5 min</option><option value="900">15 min</option><option value="1800">30 min</option></select></label>
-            {context.value && <span className="tag">{context.value.basis === 'verified_bundle' ? 'Verified bundle · no pre-event samples' : 'Verified run reconstruction'}</span>}
+            {context.value && <span className="tag">{context.value.basis === 'verified_bundle' ? 'Verified bundle · no pre-confirmation samples' : 'Verified run reconstruction'}</span>}
           </div>
           {context.value && <div className="toolbar">{engine?.channels.filter(c => rows.some(row => c.name in row.signals)).map(channel =>
             <label key={channel.name} className="check-row"><input type="checkbox" checked={visible.includes(channel.name)}
@@ -239,7 +250,7 @@ export default function CasesMode() {
               relative scoring channels={channels} incidents={spans} overlays={overlays} compact />
               {context.value?.truncated && <p className="note">The observation cap clipped this interval. Choose a shorter context window.</p>}
               <Deviations rows={rows} channels={channels} context={context.value} /></>
-            : <Empty>Select a retained incident or a verified saved case.</Empty>}
+            : <Empty>{incidentId ? 'This incident is unavailable in the current replay generation. Select it again from the queue.' : 'Select a retained incident or a verified saved case.'}</Empty>}
       </>}
     </EngineeringSplit>
   </main>;

@@ -30,7 +30,7 @@ build/
 /.package-env/
 
 # Workstation build and browser outputs
-/workstation/node_modules/
+/workstation/node_modules
 /workstation/test-results/
 /workstation/playwright-report/
 /workstation/.playwright-cli/

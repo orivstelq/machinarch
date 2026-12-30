@@ -46,3 +46,7 @@ flowchart LR
 ```
 
 The intake database keeps immutable device profiles, event IDs, bounded reorder state and finalized quality. Its UTC timestamps are independent of MetroPT-3 source-local interpretation. Replay continues to use frozen model inputs. Review revisions bind to the verified incident bundle, so a later replay generation does not overwrite the earlier assessment.
+
+## 1.1.0 compatibility
+
+The collector seals only the newly committed event-time range using the existing device/time index. Confirmation-centered history uses a single read transaction. See [collector recovery and query semantics](intake.md#inspect-a-confirmation). Profile-local clock strings preserve microseconds and round-trip through the declared ambiguity policy. [The upgrade guide](candidate.md) explains how corrected gap limits affect older fits. Replay checkpoints, frozen scoring, evidence schemas and the local service boundary are unchanged.
